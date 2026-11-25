@@ -1,0 +1,203 @@
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+from support import HOST, FakeApi, by_field
+
+from enrolhq_mcp.api import App
+from enrolhq_mcp.texts import FORM_GUIDE
+from enrolhq_mcp.tools.forms import prepare_steps, publish_form, save_form_draft
+
+
+def steps() -> list[dict]:
+    return [
+        {
+            "title": "Consent",
+            "name": "consent",
+            "elements": [
+                {
+                    "element_type": "RADIO",
+                    "name": "photo_ok",
+                    "label": "Photos may be published",
+                    "is_required": True,
+                    "options": ["Yes", "No", "Ask me each time"],
+                },
+                {"element_type": "INPUT", "name": "known_as", "label": "Name to use in captions"},
+            ],
+        },
+        {
+            "title": "Sign",
+            "name": "sign",
+            "elements": [
+                {"element_type": "HTML", "name": "declaration", "content": "<div>I agree.</div>"},
+                {"element_type": "SIGNATURE", "name": "signature"},
+            ],
+        },
+    ]
+
+
+def test_missing_common_keys_are_filled_in() -> None:
+    prepared = prepare_steps(steps())
+
+    assert prepared[0]["elements"][1] == {
+        "element_type": "INPUT",
+        "name": "known_as",
+        "label": "Name to use in captions",
+        "description": "",
+        "is_required": False,
+        "is_enabled": True,
+        "css_class": "",
+        "css_style": "",
+    }
+    assert prepared[0]["elements"][0]["is_required"] is True
+    assert prepared[1]["elements"][1]["signature_settings"] == {
+        "is_enabled": True,
+        "is_identification_documents_required": False,
+        "is_principal_signature_visible": False,
+        "sole_parent_html": "",
+    }
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [
+        ([], "at least one step"),
+        ([{"title": "A", "name": "a"}], "Step 1: every step needs title, name and elements"),
+        ([{"title": "A", "name": "Step One", "elements": [{}]}], "the name 'Step One' must be"),
+        ([{"title": "A", "name": "a", "elements": []}], "a step needs at least one element"),
+        ([{"title": "A", "name": "a", "elements": [{"name": "x"}]}], "needs element_type and name"),
+        (
+            [{"title": "A", "name": "a", "elements": [{"element_type": "INPUT", "name": "x"}]}],
+            "element 'x': a INPUT element needs a label",
+        ),
+        (
+            [
+                {
+                    "title": "A",
+                    "name": "a",
+                    "elements": [
+                        {"element_type": "SELECT", "name": "x", "label": "X", "options": []}
+                    ],
+                }
+            ],
+            "a SELECT element needs a non-empty list of text options",
+        ),
+        (
+            [{"title": "A", "name": "a", "elements": [{"element_type": "HTML", "name": "x"}]}],
+            "a HTML element needs content",
+        ),
+        (
+            [
+                {
+                    "title": "A",
+                    "name": "a",
+                    "elements": [{"element_type": "SIGNATURE", "name": "x"}],
+                },
+                {
+                    "title": "B",
+                    "name": "b",
+                    "elements": [{"element_type": "SIGNATURE", "name": "x"}],
+                },
+            ],
+            "Step 2: the element name 'x' is already used",
+        ),
+        (
+            [
+                {
+                    "title": "A",
+                    "name": "a",
+                    "elements": [{"element_type": "SIGNATURE", "name": "x"}],
+                },
+                {
+                    "title": "B",
+                    "name": "a",
+                    "elements": [{"element_type": "SIGNATURE", "name": "y"}],
+                },
+            ],
+            "Step 2: the step name 'a' is used twice",
+        ),
+    ],
+)
+def test_a_broken_form_is_refused_with_the_reason(broken: list[dict], message: str) -> None:
+    with pytest.raises(ToolError, match=message):
+        prepare_steps(broken)
+
+
+def test_a_draft_preview_lists_what_would_change(app: App, api: FakeApi) -> None:
+    result = save_form_draft(app, "Media Consent", steps(), None, False)
+
+    assert result["applied"] is False
+    assert result["form"] == "Media Consent"
+    assert result["preview_page"] == f"https://{HOST}/preview/form/media-consent/"
+    assert result["replaces_an_unpublished_draft"] is False
+    assert by_field(result) == {
+        "steps": (["Consent"], ["Consent", "Sign"]),
+        "elements_added": ([], ["known_as", "declaration", "signature"]),
+        "elements_changed": ([], ["photo_ok"]),
+    }
+    assert api.writes() == []
+
+
+def test_a_draft_is_saved_unpublished(app: App, api: FakeApi) -> None:
+    overrides = {"parent": {"title": {"enabled": False, "mandatory": False}}}
+
+    result = save_form_draft(app, "media-consent", steps(), overrides, True)
+    again = save_form_draft(app, "media-consent", steps(), None, False)
+
+    method, path, body = api.writes()[0]
+    assert result["applied"] is True
+    assert (method, path) == ("PUT", "forms/staff/f-custom/")
+    assert body["title"] == "Media Consent"
+    assert body["schema"]["is_published"] is False
+    assert body["schema"]["local_fields_settings"] == overrides
+    assert [step["name"] for step in body["schema"]["schema_data"]] == ["consent", "sign"]
+    assert body["schema"]["schema_data"][0]["elements"][1]["css_class"] == ""
+    assert again["changes"] == []
+    assert again["replaces_an_unpublished_draft"] is True
+
+
+def test_field_overrides_are_checked_against_the_schools_fields(app: App, api: FakeApi) -> None:
+    overrides = {
+        "parent": {
+            "nickname": {"enabled": True, "mandatory": False},
+            "first_name": {"enabled": False, "mandatory": False},
+        }
+    }
+
+    with pytest.raises(ToolError) as error:
+        save_form_draft(app, "Media Consent", steps(), overrides, True)
+
+    assert "parent.nickname: no such field" in str(error.value)
+    assert "parent.first_name: permanent field" in str(error.value)
+    assert api.writes() == []
+
+
+def test_publishing_a_draft_changes_what_parents_see(app: App, api: FakeApi) -> None:
+    save_form_draft(app, "Media Consent", steps(), None, True)
+
+    preview = publish_form(app, "Media Consent", True, False)
+    result = publish_form(app, "Media Consent", True, True)
+    again = publish_form(app, "Media Consent", True, True)
+
+    method, path, body = api.writes()[-1]
+    assert preview["applied"] is False
+    assert by_field(result) == {"published": (False, True), "is_active": (False, True)}
+    assert result["steps"] == ["Consent", "Sign"]
+    assert result["element_count"] == 4
+    assert (method, path) == ("PUT", "forms/staff/f-custom/")
+    assert body["schema"]["is_published"] is True
+    assert body["is_active"] is True
+    assert len(api.writes()) == 2
+    assert again["changes"] == []
+
+
+def test_built_in_and_unknown_forms_are_refused(app: App) -> None:
+    with pytest.raises(ToolError, match="'Enquiry' is a built-in form"):
+        save_form_draft(app, "Enquiry", steps(), None, False)
+    with pytest.raises(
+        ToolError, match="No form called 'Excursion'. Forms: Enquiry, Media Consent"
+    ):
+        publish_form(app, "Excursion", False, False)
+
+
+def test_the_guide_covers_every_element_type_the_tool_checks() -> None:
+    for element_type in ("INPUT", "TEXTAREA", "SELECT", "RADIO", "CHECKBOX", "HTML", "SIGNATURE"):
+        assert element_type in FORM_GUIDE

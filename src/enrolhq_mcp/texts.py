@@ -1,0 +1,214 @@
+from dataclasses import dataclass
+
+INSTRUCTIONS = """\
+These tools set up one EnrolHQ school: its details, branding, page wording, year levels, \
+form fields, events and custom forms. They do not read student or family records.
+
+Start with enrolhq_get_school_context to see which school this is and whether saving is \
+enabled. Read an area with enrolhq_get_setup before changing it.
+
+Every change tool previews first. It returns the differences and saves nothing until it is \
+called again with apply=true. Show the person the preview before applying it.
+
+Use the school's own names for campuses, year levels, event kinds and forms. Custom forms \
+are saved as drafts; publishing is a separate step because it changes what parents see."""
+
+
+@dataclass(frozen=True)
+class ToolText:
+    title: str
+    description: str
+
+
+TOOLS = {
+    "enrolhq_get_school_context": ToolText(
+        "School context",
+        "Shows which EnrolHQ school this connection is for: its name, address, time zone and "
+        "country, campuses, year levels offered, application status labels and event kinds. "
+        "It also says whether saving is enabled. Use it first, and whenever a campus, year "
+        "level or event kind has to be named exactly.",
+    ),
+    "enrolhq_get_setup": ToolText(
+        "Read set-up",
+        "Reads the current settings for one area of the school's set-up, in the shape the "
+        "matching update tool accepts. page_text takes an optional section, fields an "
+        "optional block, campus an optional campus name, events an optional event name, "
+        "and form needs the form's title. Long text is shortened unless a section or block "
+        "is named. Entry years are written as ranges, such as 2027-2030.",
+    ),
+    "enrolhq_update_school_details": ToolText(
+        "Update school details",
+        "Changes the school's name, time zone or country, and other single-value school "
+        "settings such as the business number label. Returns the differences as a preview "
+        "and saves only when apply is true. Lists kept on the school settings, such as "
+        "attendance types, are not changed by this tool.",
+    ),
+    "enrolhq_update_campus": ToolText(
+        "Update campus",
+        "Changes one campus's contact details, staff names and address. Pass only the keys "
+        "to change, named as enrolhq_get_setup shows them for the campus area. Returns the "
+        "differences as a preview and saves only when apply is true. Logos and other images "
+        "are uploaded in EnrolHQ, not here.",
+    ),
+    "enrolhq_update_branding": ToolText(
+        "Update branding",
+        "Sets the two brand colours, the header theme of each form type and which uploaded "
+        "fonts the school uses. Colours are #RRGGBB and sit behind white text, so dark "
+        "colours read best. Fonts are chosen by name from the school's font library. "
+        "Returns the differences as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_update_page_text": ToolText(
+        "Update page wording",
+        "Changes headings, labels, introductions and button wording on the enquiry, event "
+        "booking, application and enrolment pages. Pass only the keys to change, nested as "
+        "enrolhq_get_setup shows them for the page_text area. Returns the differences as a "
+        "preview and saves only when apply is true. Policy documents are managed in EnrolHQ.",
+    ),
+    "enrolhq_update_year_levels": ToolText(
+        "Update year levels",
+        "Sets which year levels the school offers, the entry years families can choose for "
+        "each, and a year level's label. Each change names a year level and, optionally, "
+        "one campus; without a campus it covers every campus. Returns the differences as a "
+        "preview and saves only when apply is true.",
+    ),
+    "enrolhq_update_field": ToolText(
+        "Update form field",
+        "Changes one field used across the school's forms: its label, the forms it appears "
+        "on, the forms where it is required, and the options of a choice field. Forms are "
+        "keyed enq (enquiry), evt (event booking), eoi (expression of interest), enr "
+        "(enrolment), cust (custom forms) and admin (staff view). Setting options replaces "
+        "the whole list. Returns the differences as a preview and saves only when apply is "
+        "true.",
+    ),
+    "enrolhq_update_event_settings": ToolText(
+        "Update event settings",
+        "Adds event kinds, the categories every event belongs to, and changes single-value "
+        "event settings such as reminder hours. Existing kinds are kept. Returns the "
+        "differences as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_event": ToolText(
+        "Save event",
+        "Creates an event such as a tour or open day with its sessions. If an event with "
+        "the same name exists, its details are updated and the sessions are added to it; "
+        "sessions already on the event are kept. Dates and times are in the school's time "
+        "zone. Returns the differences as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_get_form_guide": ToolText(
+        "Form building guide",
+        "Returns the reference for building EnrolHQ custom forms: how steps and elements "
+        "are laid out, each element type and its keys, per-form field settings, and the "
+        "rules EnrolHQ enforces. Read it before preparing steps for enrolhq_save_form_draft.",
+    ),
+    "enrolhq_save_form_draft": ToolText(
+        "Save form draft",
+        "Replaces the steps and questions of an existing custom form with a new draft. "
+        "Parents keep seeing the published version until the draft is published. The "
+        "preview lists the questions that would be added and removed, and saving happens "
+        "only when apply is true. The form itself is created in EnrolHQ first.",
+    ),
+    "enrolhq_publish_form": ToolText(
+        "Publish form",
+        "Publishes the latest draft of a custom form, which changes what parents see, and "
+        "can make the form active. Returns what would change as a preview and publishes "
+        "only when apply is true.",
+    ),
+}
+
+FORM_GUIDE = """\
+# Building an EnrolHQ custom form
+
+A custom form is a list of steps. Each step is one page.
+
+    {"title": "Child's details", "name": "child_details", "elements": [ ... ]}
+
+Rules EnrolHQ enforces:
+- Step names and element names are lower-case identifiers: letters, digits and underscores, \
+not starting with a digit.
+- Step names are unique. Element names are unique across the whole form.
+- A step needs at least one element.
+- There is no show-if logic, no table or grid element and no date element. For a date, use \
+INPUT and put the format in its description.
+
+Every element has element_type, name, is_enabled, css_class and css_style. This tool fills \
+in is_enabled (true), css_class and css_style (empty) when they are left out.
+
+## Questions (the answer is stored on the submission)
+
+| element_type | Extra keys | Answer |
+| --- | --- | --- |
+| INPUT | label, description, is_required | text |
+| TEXTAREA | label, description, is_required | text |
+| SELECT | label, description, is_required, options | one option |
+| RADIO | label, description, is_required, options | one option |
+| CHECKBOX | label, description, is_required, options | list of ticked options |
+
+description is HTML and may be empty. options is a non-empty list of strings. A required \
+CHECKBOX needs one tick, not every tick. For statements a parent must agree to, use one \
+CHECKBOX per statement with that statement as its only option.
+
+    {"element_type": "RADIO", "name": "walks_around_campus", "is_required": true,
+     "label": "I give permission for my child to go on walks around the campus",
+     "description": "<div>Ratios are 1 adult to 6 children.</div>",
+     "options": ["Yes", "No"]}
+
+## Content and signatures
+
+| element_type | Extra keys | Notes |
+| --- | --- | --- |
+| HTML | content | Text shown to the parent. Sanitised on save |
+| PARENT_2_NOT_APPLICABLE_HTML | content | Shown when the profile has no second parent |
+| SIGNATURE | signature_settings | Parent signatures |
+| NON_PARENT_SIGNATURE | label, description, is_required | For example the student's signature |
+| DOCUMENTS | label, description, is_required, max_user_docs_count (1 to 20), filename | \
+A document upload |
+
+Default signature_settings: {"is_enabled": true, "is_identification_documents_required": \
+false, "is_principal_signature_visible": false, "sole_parent_html": ""}
+
+## Profile blocks (answers are written to the student's profile)
+
+These show a block of the profile's own fields, filled in from the profile. They take only \
+the common keys. Which fields appear is set by the school's field settings.
+
+STUDENT_PERSONAL_DETAILS, ENTRY_DETAILS, DEMOGRAPHICS, RESIDENTIAL_ADDRESS, MAILING_ADDRESS, \
+PARENTS_RELATIONSHIP, RESIDENCY_DETAILS, CURRENT_SCHOOL, CONTACT_DETAILS, \
+CULTURAL_REQUIREMENTS, CUSTOM_CATEGORIES, SCHOOL_CONNECTIONS, SIBLINGS, AGENT_DETAILS, \
+BILLING_DETAILS, RELIGION_DETAILS, HOW_HEAR, GUARDIANS, EMERGENCY_CONTACTS, MEDICAL_DATA, \
+ABILITIES, ENROLMENT_DOCUMENTS, QUESTIONNAIRE, PRESCHOOL_QUESTIONNAIRE.
+
+For each parent, with PARENT_1_ or PARENT_2_ in front: PERSONAL_DETAILS, ADDRESSES, \
+CONTACTS, WORK_DETAILS, RELIGION_DETAILS, RESIDENCY_DETAILS, ALUMNUS, DEMOGRAPHICS, \
+HEALTH_CARE, ACARA.
+
+Things to know:
+- The student's names and date of birth are read-only in a custom form.
+- PRESCHOOL_QUESTIONNAIRE only shows for preschool entry years.
+- A questionnaire block shows the school's shared questions. Changing those changes every \
+form that uses them. For wording that belongs to one form, add HTML or question elements \
+beside the block.
+
+## Per-form field settings (field_overrides)
+
+A form can switch a profile field on or off, or make it required, for this form only:
+
+    {"parent": {"title": {"enabled": false, "mandatory": false},
+                "business_phone": {"enabled": true, "mandatory": false}}}
+
+Block and field names are the ones enrolhq_get_setup shows for the fields area. A field \
+that is not listed keeps the school's setting for custom forms. Permanent fields, such as \
+a student's first name or a parent's email, cannot be switched off or made optional.
+
+## Layout
+
+Each element's css_style and css_class go on its wrapper. A width cap such as \
+"max-width: 14rem;" is safe. Avoid negative margins: they break the form builder.
+
+## Working order
+
+1. Read the school's existing forms with enrolhq_get_setup (forms, then form) and copy \
+their conventions: step titles, the signature settings and the wording used.
+2. Map each part of the source document to a profile block when the answer belongs on the \
+profile, otherwise to a question. Leave out office-use sections.
+3. Give similar questions distinct names, because exports use the element name.
+4. Save a draft, then ask the person to check it in the EnrolHQ preview.
+5. Publishing is the person's decision. It changes what parents see."""
