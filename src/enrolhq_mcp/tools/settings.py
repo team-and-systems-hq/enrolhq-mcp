@@ -14,6 +14,7 @@ from .read import FORMS, entry_years
 
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 THEMES = ("dark", "light")
+INPUT_TYPES = ("INPUT", "TEXTAREA", "SELECT", "MULTISELECT", "CHECKBOX", "RADIO")
 Scalar = str | int | float | bool | None
 
 APPLY = Annotated[
@@ -126,7 +127,7 @@ def update_campus(
 ) -> dict[str, Any]:
     client = app.client
     if "cms_images" in changes_in:
-        raise ToolError("Logos and other images are uploaded in EnrolHQ, not with this tool.")
+        raise ToolError("Logos and other images are set with enrolhq_set_campus_images.")
     if not changes_in:
         raise ToolError("Pass at least one value to change.")
     row = find_campus(app, campus)
@@ -326,6 +327,7 @@ def update_field(
     mandatory: dict[str, bool] | None,
     options: list[str] | None,
     apply: bool,
+    input_type: str | None = None,
 ) -> dict[str, Any]:
     client = app.client
     settings = client.metafields.field_settings()
@@ -349,12 +351,18 @@ def update_field(
                 f"It has: {choices(known) or 'none'}."
             )
         patch[key] = flags
+    if input_type is not None:
+        if "input_type" not in current:
+            raise ToolError(f"{block}.{field} is a built-in field, so its type is fixed.")
+        if input_type not in INPUT_TYPES:
+            raise ToolError(f"No input type {input_type!r}. Types: {choices(INPUT_TYPES)}.")
+        patch["input_type"] = input_type
     if options is not None:
         if "options" not in current:
             raise ToolError(f"{block}.{field} is not a choice field, so it has no options.")
         patch["options"] = options
     if not patch:
-        raise ToolError("Pass at least one of label, enabled, mandatory or options.")
+        raise ToolError("Pass at least one of label, enabled, mandatory, options or input_type.")
     after = deep_merge(current, patch)
     return finish(
         app,
@@ -368,11 +376,18 @@ def update_field(
 
 
 def update_event_settings(
-    app: App, add_kinds: list[str] | None, changes_in: dict[str, Scalar] | None, apply: bool
+    app: App,
+    add_kinds: list[str] | None,
+    changes_in: dict[str, Scalar] | None,
+    apply: bool,
+    turn_off_kinds: list[str] | None = None,
 ) -> dict[str, Any]:
     client = app.client
     before = client.event_settings.get()
-    labels = [kind.get("label") for kind in before.get("event_kind_options", [])]
+    kinds = before.get("event_kind_options", [])
+    labels = [kind.get("label") for kind in kinds]
+    picked = [pick(kinds, label, key="label", what="event kind") for label in turn_off_kinds or []]
+    off = {kind["label"] for kind in picked if kind.get("is_enabled")}
     existing = {str(label).strip().lower() for label in labels}
     new: list[str] = []
     for label in add_kinds or []:
@@ -384,18 +399,30 @@ def update_event_settings(
     changes: list[dict[str, Any]] = []
     if new:
         changes += change("event_kinds", labels, labels + new)
+    for label in sorted(off):
+        changes += change(f"event_kind {label!r} enabled", True, False)
     for key, value in scalars.items():
         if key not in single_values or not is_scalar(value):
             raise ToolError(
                 f"{key!r} is not a single-value event setting. Settings: {choices(single_values)}."
             )
         changes += change(key, before[key], value)
-    if not add_kinds and not scalars:
-        raise ToolError("Pass event kinds to add, or settings to change.")
+    if not add_kinds and not scalars and not turn_off_kinds:
+        raise ToolError("Pass event kinds to add or turn off, or settings to change.")
 
     def write() -> None:
         if new:
             client.event_settings.ensure_kinds(new)
+        if off:
+            current = client.event_settings.get().get("event_kind_options", [])
+            client.event_settings.update_fields(
+                {
+                    "event_kind_options": [
+                        {**kind, "is_enabled": False} if kind.get("label") in off else kind
+                        for kind in current
+                    ]
+                }
+            )
         if scalars:
             client.event_settings.update_fields(scalars)
 
@@ -509,9 +536,18 @@ def register(add: Any, app: App) -> None:
             list[str] | None,
             Field(description="For a choice field: the complete new list of options."),
         ] = None,
+        input_type: Annotated[
+            str | None,
+            Field(
+                description="For a custom field only: INPUT, TEXTAREA, SELECT, MULTISELECT, "
+                "CHECKBOX or RADIO. Choose a choice type before giving options."
+            ),
+        ] = None,
         apply: APPLY = False,
     ) -> dict[str, Any]:
-        return update_field(app, block, field, label, enabled, mandatory, options, apply)
+        return update_field(
+            app, block, field, label, enabled, mandatory, options, apply, input_type
+        )
 
     def enrolhq_update_event_settings(
         add_kinds: Annotated[
@@ -525,9 +561,13 @@ def register(add: Any, app: App) -> None:
                 "enrolhq_get_setup shows them for event_settings."
             ),
         ] = None,
+        turn_off_kinds: Annotated[
+            list[str] | None,
+            Field(description="Existing event kinds to switch off, by label."),
+        ] = None,
         apply: APPLY = False,
     ) -> dict[str, Any]:
-        return update_event_settings(app, add_kinds, changes, apply)
+        return update_event_settings(app, add_kinds, changes, apply, turn_off_kinds)
 
     add(enrolhq_update_school_details, read_only=False)
     add(enrolhq_update_campus, read_only=False)

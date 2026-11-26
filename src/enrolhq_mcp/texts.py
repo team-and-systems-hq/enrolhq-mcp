@@ -1,5 +1,9 @@
 from dataclasses import dataclass
 
+from enrolhq.resources.campuses import IMAGE_SLOTS
+
+IMAGE_SLOT_LIST = "; ".join(f"{slot}: {hint}" for slot, hint in IMAGE_SLOTS.items())
+
 INSTRUCTIONS = """\
 These tools set up one EnrolHQ school: its details, branding, page wording, year levels, \
 form fields, events and custom forms. They do not read student or family records.
@@ -48,7 +52,20 @@ TOOLS = {
         "Changes one campus's contact details, staff names and address. Pass only the keys "
         "to change, named as enrolhq_get_setup shows them for the campus area. Returns the "
         "differences as a preview and saves only when apply is true. Logos and other images "
-        "are uploaded in EnrolHQ, not here.",
+        "are set with enrolhq_set_campus_images.",
+    ),
+    "enrolhq_add_campus": ToolText(
+        "Add campus",
+        "Adds a campus to the school. Staff access, sender email, titles and images are "
+        "copied from the main campus, so set the main campus's images first. A campus "
+        "cannot be removed with these tools, so check the preview with the person before "
+        "applying. Returns a preview and saves only when apply is true.",
+    ),
+    "enrolhq_set_campus_images": ToolText(
+        "Set campus images",
+        "Uploads logos, the favicon and header or background photos to a campus from image "
+        "files on this computer (PNG, JPEG or WebP). Slots: " + IMAGE_SLOT_LIST + ". "
+        "Returns a preview and saves only when apply is true.",
     ),
     "enrolhq_update_branding": ToolText(
         "Update branding",
@@ -77,13 +94,13 @@ TOOLS = {
         "on, the forms where it is required, and the options of a choice field. Forms are "
         "keyed enq (enquiry), evt (event booking), eoi (expression of interest), enr "
         "(enrolment), cust (custom forms) and admin (staff view). Setting options replaces "
-        "the whole list. Returns the differences as a preview and saves only when apply is "
-        "true.",
+        "the whole list. A custom field can also be given an input type, such as SELECT. "
+        "Returns the differences as a preview and saves only when apply is true.",
     ),
     "enrolhq_update_event_settings": ToolText(
         "Update event settings",
-        "Adds event kinds, the categories every event belongs to, and changes single-value "
-        "event settings such as reminder hours. Existing kinds are kept. Returns the "
+        "Adds event kinds, the categories every event belongs to, switches existing kinds "
+        "off, and changes single-value event settings such as reminder hours. Returns the "
         "differences as a preview and saves only when apply is true.",
     ),
     "enrolhq_save_event": ToolText(
