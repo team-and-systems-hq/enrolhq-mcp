@@ -34,7 +34,17 @@ The server is then at `.venv/bin/enrolhq-mcp`. Use its full path below.
 | `ENROLHQ_MCP_ALLOW_APPLY` | `yes` to allow saving. Leave it out for a read-and-preview connection |
 | `ENROLHQ_MCP_DATA_DIR` | Where the change record is kept. Default: `~/.enrolhq-mcp` |
 
-The server reads only these settings. It ignores any `.env` file, so it can never pick up another school's token by accident.
+The server reads only these settings. It never picks up a stray `.env` file, so it cannot use another school's token by accident.
+
+To keep the token out of the Claude config, put the settings in a file and name it with `ENROLHQ_MCP_ENV_FILE`:
+
+```bash
+mkdir -p ~/.enrolhq-mcp
+printf 'ENROLHQ_BASE_URL=https://newschool.enrolhq.com.au/api/v2/\nENROLHQ_API_TOKEN=\n' > ~/.enrolhq-mcp/newschool.env
+chmod 600 ~/.enrolhq-mcp/newschool.env
+```
+
+Paste the token after `ENROLHQ_API_TOKEN=`, then connect with only the file's path: `--env ENROLHQ_MCP_ENV_FILE=$HOME/.enrolhq-mcp/newschool.env`. A setting given directly wins over the file. Add `ENROLHQ_MCP_ALLOW_APPLY=yes` to the file to allow saving.
 
 Use the address the school's dashboard actually runs on. Demo is `https://demo.enrolhq.net.au/api/v2/`; the `.com.au` address redirects, and a redirected request loses its token.
 
@@ -88,17 +98,19 @@ Claude shows the preview first. Say yes and it applies the change.
 | `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form |
 | `enrolhq_update_school_details` | Name, time zone, country and other single-value school settings |
 | `enrolhq_update_campus` | A campus's contact details, staff names and address |
+| `enrolhq_add_campus` | Add a campus, copying staff access, sender email and images from the main campus |
+| `enrolhq_set_campus_images` | Upload logos, the favicon and header or background photos from image files on your computer |
 | `enrolhq_update_branding` | Brand colours, header themes and fonts from the font library |
 | `enrolhq_update_page_text` | Headings, labels and wording on enquiry, event, application and enrolment pages |
 | `enrolhq_update_year_levels` | Year levels offered, their entry years and labels |
-| `enrolhq_update_field` | One form field: label, where it shows, where it is required, its options |
-| `enrolhq_update_event_settings` | Add event kinds and change event settings |
+| `enrolhq_update_field` | One form field: label, where it shows, where it is required, its options, and a custom field's input type |
+| `enrolhq_update_event_settings` | Add event kinds, switch kinds off and change event settings |
 | `enrolhq_save_event` | Create an event with sessions, or add sessions to an existing one |
 | `enrolhq_get_form_guide` | The reference Claude reads before building a custom form |
 | `enrolhq_save_form_draft` | Replace a custom form's steps with a new draft |
 | `enrolhq_publish_form` | Publish a draft and, if asked, make the form active |
 
-Left out on purpose: custom scripts, payment settings, users and roles, API tokens, logos and font uploads, and anything about students or families. A custom form has to exist in EnrolHQ before its steps can be built here.
+Left out on purpose: custom scripts, payment settings, users and roles, API tokens, font uploads, and anything about students or families. A custom form has to exist in EnrolHQ before its steps can be built here. A campus cannot be removed through the API, so check the preview before adding one.
 
 ## The change record
 

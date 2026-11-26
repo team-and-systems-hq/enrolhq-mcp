@@ -112,7 +112,7 @@ def test_campus_changes_merge_into_the_named_campus(app: App, api: FakeApi) -> N
 
 
 def test_campus_refuses_images_and_unknown_keys(app: App) -> None:
-    with pytest.raises(ToolError, match="images are uploaded in EnrolHQ"):
+    with pytest.raises(ToolError, match="images are set with enrolhq_set_campus_images"):
         update_campus(app, {"cms_images": {"favicon": "x"}}, None, False)
     with pytest.raises(ToolError, match="No campus setting called 'phone'. Available here: "):
         update_campus(app, {"phone": "1"}, None, False)
@@ -280,5 +280,51 @@ def test_event_settings_add_only_new_kinds(app: App, api: FakeApi) -> None:
 def test_event_settings_refuse_the_kind_list_as_a_setting(app: App) -> None:
     with pytest.raises(ToolError, match="'event_kind_options' is not a single-value event setting"):
         update_event_settings(app, None, {"event_kind_options": "x"}, False)
-    with pytest.raises(ToolError, match="Pass event kinds to add"):
+    with pytest.raises(ToolError, match="Pass event kinds to add or turn off"):
         update_event_settings(app, None, None, False)
+
+
+def test_a_custom_field_can_become_a_choice_field(app: App, api: FakeApi) -> None:
+    api.store["metafields/"]["field_settings"]["parent"]["custom_field_1"] = {
+        "label": "Custom Field",
+        "input_type": "INPUT",
+        "options": [],
+        "enabled": {"enq": False},
+        "mandatory": {"enq": False},
+    }
+
+    result = update_field(
+        app,
+        "parent",
+        "custom_field_1",
+        "I am a",
+        {"enq": True},
+        None,
+        ["Student", "Carer"],
+        True,
+        "SELECT",
+    )
+
+    _, _, body = api.writes()[0]
+    assert by_field(result)["input_type"] == ("INPUT", "SELECT")
+    assert body["input_type"] == "SELECT"
+    assert body["options"] == ["Student", "Carer"]
+    with pytest.raises(ToolError, match="parent.title is a built-in field, so its type is fixed"):
+        update_field(app, "parent", "title", None, None, None, None, True, "SELECT")
+    with pytest.raises(ToolError, match="No input type 'DROPDOWN'. Types: CHECKBOX, INPUT"):
+        update_field(app, "parent", "custom_field_1", None, None, None, None, True, "DROPDOWN")
+
+
+def test_event_kinds_can_be_switched_off(app: App, api: FakeApi) -> None:
+    result = update_event_settings(app, ["Campus Tour"], None, True, ["open day"])
+
+    assert by_field(result)["event_kind 'Open Day' enabled"] == (True, False)
+    kinds = {
+        kind["label"]: kind["is_enabled"]
+        for kind in api.store["event-settings/"]["event_kind_options"]
+    }
+    assert kinds == {"Campus Tour": True, "Open Day": False}
+    with pytest.raises(
+        ToolError, match="No event kind called 'Gala'. Choices: Campus Tour, Open Day"
+    ):
+        update_event_settings(app, None, None, True, ["Gala"])

@@ -86,7 +86,9 @@ def school_details(app: App) -> dict[str, Any]:
 def campus_details(app: App, campus: str | None) -> dict[str, Any]:
     row = app.client.campuses.get(find_campus(app, campus)["id"])
     images = row.get("cms_images") or {}
-    details = {key: value for key, value in row.items() if key != "cms_images"}
+    hidden = ("cms_images", "staff_with_access")
+    details = {key: value for key, value in row.items() if key not in hidden}
+    details["staff_with_access_count"] = len(row.get("staff_with_access") or [])
     details["images_set"] = sorted(slot for slot, value in images.items() if value)
     return details
 

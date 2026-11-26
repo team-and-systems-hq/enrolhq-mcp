@@ -1,5 +1,4 @@
 import functools
-import os
 import re
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -16,7 +15,7 @@ from enrolhq import (
 )
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .config import Settings
+from .config import Settings, value
 
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
@@ -24,7 +23,8 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 NOT_CONNECTED = (
     "EnrolHQ is not connected. Set ENROLHQ_BASE_URL (for example "
-    "https://yourschool.enrolhq.com.au/api/v2/) and ENROLHQ_API_TOKEN in this server's settings."
+    "https://yourschool.enrolhq.com.au/api/v2/) and ENROLHQ_API_TOKEN in this server's "
+    "settings, or in the file named by ENROLHQ_MCP_ENV_FILE."
 )
 
 
@@ -42,8 +42,8 @@ class App:
     @property
     def client(self) -> EnrolHQClient:
         if self._client is None:
-            base_url = os.environ.get("ENROLHQ_BASE_URL", "").strip()
-            api_token = os.environ.get("ENROLHQ_API_TOKEN", "").strip()
+            base_url = value("ENROLHQ_BASE_URL")
+            api_token = value("ENROLHQ_API_TOKEN")
             if not api_token or not usable_address(base_url):
                 raise ToolError(NOT_CONNECTED)
             self._client = EnrolHQClient(base_url=base_url, api_token=api_token)
