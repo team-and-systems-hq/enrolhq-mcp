@@ -71,6 +71,8 @@ def test_an_api_error_is_explained(server: MCPServer) -> None:
         {"ENROLHQ_BASE_URL": "http://demo.enrolhq.test/api/v2/", "ENROLHQ_API_TOKEN": "token"},
         {"ENROLHQ_BASE_URL": "http://demo.enrolhq.test", "ENROLHQ_API_TOKEN": "token"},
         {"ENROLHQ_BASE_URL": "${user_config.school_address}", "ENROLHQ_API_TOKEN": "token"},
+        {"ENROLHQ_BASE_URL": "https:/demo.enrolhq.test", "ENROLHQ_API_TOKEN": "token"},
+        {"ENROLHQ_BASE_URL": "newschool", "ENROLHQ_API_TOKEN": "token"},
     ],
 )
 def test_a_missing_connection_is_explained(
@@ -95,6 +97,10 @@ def test_a_missing_connection_is_explained(
         ("demo.enrolhq.test", "https://demo.enrolhq.test/api/v2/"),
         (" https://demo.enrolhq.test/dashboard/contacts/ ", "https://demo.enrolhq.test/api/v2/"),
         ("http://localhost:8000", "http://localhost:8000/api/v2/"),
+        ("localhost:8000", "http://localhost:8000/api/v2/"),
+        ("https://demo.enrolhq.test/api/", "https://demo.enrolhq.test/api/v2/"),
+        ("https://demo.enrolhq.test/api/v2/students/?a=1", "https://demo.enrolhq.test/api/v2/"),
+        ("https://demo.enrolhq.test/api/v3alpha/", "https://demo.enrolhq.test/api/v3alpha/"),
     ],
 )
 def test_a_plain_school_address_becomes_the_api_address(

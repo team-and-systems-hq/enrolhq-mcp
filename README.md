@@ -58,7 +58,7 @@ Build the file:
 uv run python scripts/build_mcpb.py
 ```
 
-It lands in `dist/`. The build pins `enrolhq-python` to the commit in `uv.lock` and fetches it as a zip, so nobody installing it needs git.
+It lands in `dist/`. The build puts `enrolhq-python`, at the commit in `uv.lock`, inside the file as a wheel, and pins every other package to the version in `uv.lock`. So nobody installing it needs git, and they get the versions the tests ran on.
 
 Give it to the team, as an Owner of a Team or Enterprise organisation: Organization settings, Connectors, Desktop, Add custom extension, then Add to team. To ship a change, raise `version` in `pyproject.toml`, build again and use Upload new version. Without an organisation, send the file: double-clicking it opens the install screen.
 
