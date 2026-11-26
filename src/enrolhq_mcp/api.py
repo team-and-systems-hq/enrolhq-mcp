@@ -20,18 +20,30 @@ from .config import Settings, value
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", re.IGNORECASE)
 
 NOT_CONNECTED = (
     "EnrolHQ is not connected. Set ENROLHQ_BASE_URL (for example "
-    "https://yourschool.enrolhq.com.au/api/v2/) and ENROLHQ_API_TOKEN in this server's "
-    "settings, or in the file named by ENROLHQ_MCP_ENV_FILE."
+    "https://yourschool.enrolhq.com.au) and ENROLHQ_API_TOKEN in this server's settings, "
+    "in the extension's settings in Claude, or in the file named by ENROLHQ_MCP_ENV_FILE."
 )
+
+
+def api_address(text: str) -> str:
+    address = text.strip()
+    if address and "://" not in address:
+        address = f"https://{address}"
+    parts = urlsplit(address)
+    if parts.netloc and "/api/" not in parts.path:
+        return f"{parts.scheme}://{parts.netloc}/api/v2/"
+    return address
 
 
 def usable_address(base_url: str) -> bool:
     parts = urlsplit(base_url)
     local = parts.scheme == "http" and parts.hostname in LOCAL_HOSTS
-    return (parts.scheme == "https" or local) and "/api/" in parts.path
+    named = bool(HOST.match(parts.hostname or ""))
+    return named and (parts.scheme == "https" or local) and "/api/" in parts.path
 
 
 class App:
@@ -42,7 +54,7 @@ class App:
     @property
     def client(self) -> EnrolHQClient:
         if self._client is None:
-            base_url = value("ENROLHQ_BASE_URL")
+            base_url = api_address(value("ENROLHQ_BASE_URL"))
             api_token = value("ENROLHQ_API_TOKEN")
             if not api_token or not usable_address(base_url):
                 raise ToolError(NOT_CONNECTED)

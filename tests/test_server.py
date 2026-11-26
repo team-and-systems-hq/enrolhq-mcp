@@ -68,9 +68,9 @@ def test_an_api_error_is_explained(server: MCPServer) -> None:
         {},
         {"ENROLHQ_BASE_URL": "https://demo.enrolhq.test/api/v2/"},
         {"ENROLHQ_API_TOKEN": "token"},
-        {"ENROLHQ_BASE_URL": "demo.enrolhq.test", "ENROLHQ_API_TOKEN": "token"},
         {"ENROLHQ_BASE_URL": "http://demo.enrolhq.test/api/v2/", "ENROLHQ_API_TOKEN": "token"},
-        {"ENROLHQ_BASE_URL": "https://demo.enrolhq.test/", "ENROLHQ_API_TOKEN": "token"},
+        {"ENROLHQ_BASE_URL": "http://demo.enrolhq.test", "ENROLHQ_API_TOKEN": "token"},
+        {"ENROLHQ_BASE_URL": "${user_config.school_address}", "ENROLHQ_API_TOKEN": "token"},
     ],
 )
 def test_a_missing_connection_is_explained(
@@ -85,6 +85,27 @@ def test_a_missing_connection_is_explained(
     assert result.is_error is True
     assert "EnrolHQ is not connected" in result.content[0].text
     client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("given", "address"),
+    [
+        ("https://demo.enrolhq.test/api/v2/", "https://demo.enrolhq.test/api/v2/"),
+        ("https://demo.enrolhq.test", "https://demo.enrolhq.test/api/v2/"),
+        ("demo.enrolhq.test", "https://demo.enrolhq.test/api/v2/"),
+        (" https://demo.enrolhq.test/dashboard/contacts/ ", "https://demo.enrolhq.test/api/v2/"),
+        ("http://localhost:8000", "http://localhost:8000/api/v2/"),
+    ],
+)
+def test_a_plain_school_address_becomes_the_api_address(
+    given: str, address: str, tmp_path: Path, mocker: MockerFixture
+) -> None:
+    environment = {"ENROLHQ_BASE_URL": given, "ENROLHQ_API_TOKEN": "token"}
+    mocker.patch.dict("os.environ", environment, clear=True)
+    client = mocker.patch("enrolhq_mcp.api.EnrolHQClient")
+
+    assert App(Settings(allow_apply=False, data_dir=tmp_path)).client is client.return_value
+    client.assert_called_once_with(base_url=address, api_token="token")
 
 
 def test_the_connection_comes_only_from_the_servers_own_settings(

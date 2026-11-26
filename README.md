@@ -29,7 +29,7 @@ The server is then at `.venv/bin/enrolhq-mcp`. Use its full path below.
 
 | Setting | Value |
 | --- | --- |
-| `ENROLHQ_BASE_URL` | The school's own EnrolHQ address with `/api/v2/`, for example `https://newschool.enrolhq.com.au/api/v2/` |
+| `ENROLHQ_BASE_URL` | The school's own EnrolHQ address, for example `https://newschool.enrolhq.com.au`. `/api/v2/` is added when it is left off |
 | `ENROLHQ_API_TOKEN` | A superuser's API token for that school: profile icon, then API Token |
 | `ENROLHQ_MCP_ALLOW_APPLY` | `yes` to allow saving. Leave it out for a read-and-preview connection |
 | `ENROLHQ_MCP_DATA_DIR` | Where the change record is kept. Default: `~/.enrolhq-mcp` |
@@ -47,6 +47,34 @@ chmod 600 ~/.enrolhq-mcp/newschool.env
 Paste the token after `ENROLHQ_API_TOKEN=`, then connect with only the file's path: `--env ENROLHQ_MCP_ENV_FILE=$HOME/.enrolhq-mcp/newschool.env`. A setting given directly wins over the file. Add `ENROLHQ_MCP_ALLOW_APPLY=yes` to the file to allow saving.
 
 Use the address the school's dashboard actually runs on. Demo is `https://demo.enrolhq.net.au/api/v2/`; the `.com.au` address redirects, and a redirected request loses its token.
+
+## Install it as a desktop extension
+
+For people who use the Claude desktop app or Cowork and do not have git or Python, including on Windows. The extension is one file, `enrolhq-setup-<version>.mcpb`, and Claude downloads Python and the packages it needs the first time it starts.
+
+Build the file:
+
+```bash
+uv run python scripts/build_mcpb.py
+```
+
+It lands in `dist/`. The build pins `enrolhq-python` to the commit in `uv.lock` and fetches it as a zip, so nobody installing it needs git.
+
+Give it to the team, as an Owner of a Team or Enterprise organisation: Organization settings, Connectors, Desktop, Add custom extension, then Add to team. To ship a change, raise `version` in `pyproject.toml`, build again and use Upload new version. Without an organisation, send the file: double-clicking it opens the install screen.
+
+Each person installs it from their extensions list and fills in three settings:
+
+| Setting | Value |
+| --- | --- |
+| School address | The address the school's dashboard runs on, such as `https://newschool.enrolhq.com.au` |
+| API token | Their own token for that school: profile icon, then API Token. Claude keeps it in the operating system's credential store |
+| Allow saving | Off to read and preview only. On to let Claude save after a preview |
+
+The extension holds one school at a time. To work on another school, change the address and token in the extension's settings.
+
+In Cowork, a local extension is only certain to load when the session runs on the person's own computer: Settings, Cowork, and switch off "Run new tasks in the cloud". On Windows, Cowork also needs the Virtual Machine Platform feature and an install made with admin rights.
+
+`enrolhq_set_campus_images` reads image files by their path on the computer. A file dropped into a Cowork session may get a path only Cowork's sandbox can see, so give Claude the file's real path, such as `C:\Users\sam\Pictures\logo.png`.
 
 ## Connect it to the Claude desktop app
 
@@ -151,7 +179,7 @@ uv run ruff check src tests scripts
 npx @modelcontextprotocol/inspector --cli .venv/bin/enrolhq-mcp --method tools/list
 ```
 
-`uv run pytest` runs the tools against a fake EnrolHQ API.
+`uv run pytest` runs the tools against a fake EnrolHQ API, and checks that the desktop extension's manifest lists the same tools as the server.
 
 `scripts/check_local.py` runs every tool against a real EnrolHQ server through the MCP protocol: read, preview, save, read back. It changes settings, so it refuses any address but localhost. `scripts/schoolcms_live_test.py` is a temporary test that starts that server from the `schoolcms` repository with a throwaway school. Copy it into `schoolcms/backend/tests/`, run it with the backend test settings and `ENROLHQ_MCP_DIR` set to this checkout, then delete it.
 
