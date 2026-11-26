@@ -154,10 +154,6 @@ def set_campus_images(
                     }
                 )
 
-    def write() -> None:
-        for row in before:
-            client.campuses.set_images(row["id"], **{k: v for k, v in files.items()})
-
     return finish(
         app,
         tool="enrolhq_set_campus_images",
@@ -168,7 +164,9 @@ def set_campus_images(
             "campuses": [row.get("name") for row in before],
             "recommended": {slot: IMAGE_SLOTS[slot] for slot in images},
         },
-        write=write,
+        write=[
+            lambda row=row: client.campuses.set_images(row["id"], **dict(files)) for row in before
+        ],
     )
 
 

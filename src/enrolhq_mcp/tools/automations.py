@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 from ..api import App
 from ..changes import diff, finish
 from .emails import created
-from .names import Names, group_note, with_group
-from .read import automation_view
+from .names import GroupStep, Names, group_note
+from .read import automation_view, find_automation
 from .settings import APPLY
 
 BLANK: dict[str, Any] = {
@@ -50,6 +50,10 @@ class EventInput(BaseModel):
         description="For a lead, interview or review event: the id of the lead source, "
         "interview type or review.",
     )
+
+
+def names_match(left: str, right: str) -> bool:
+    return left.strip().lower() == right.strip().lower()
 
 
 def event_codes(names: Names, events: list[EventInput]) -> list[str]:
@@ -118,7 +122,11 @@ def save_automation(
         patch["group"] = names.group_id(names.automation_groups, group) if group.strip() else None
     if new_name is not None:
         patch["name"] = new_name.strip()
-    current = client.automations.find(name)
+    current = find_automation(app, name)
+    renamed = new_name is not None and current is not None and not names_match(name, new_name)
+    clash = client.automations.find(str(new_name)) if renamed else []
+    if clash:
+        raise ToolError(f"An automation called {clash[0].get('name')!r} already exists.")
     if current is None:
         if "trigger_event_codes" not in trigger or new_name is not None:
             raise ToolError(
@@ -152,6 +160,7 @@ def save_automation(
     }
     if after["active"] and after["email_templates"]:
         extra["warning"] = SENDS_EMAIL
+    group_step = GroupStep(body, client.automations.ensure_group)
     if current is None:
         return finish(
             app,
@@ -159,9 +168,7 @@ def save_automation(
             changes=created(after),
             apply=apply,
             extra=extra,
-            write=lambda: client.automations.create(
-                with_group(body, client.automations.ensure_group)
-            ),
+            write=[*group_step.steps(), lambda: client.automations.create(group_step.fill(body))],
         )
     return finish(
         app,
@@ -170,9 +177,10 @@ def save_automation(
         apply=apply,
         snapshot=current,
         extra=extra,
-        write=lambda: client.automations.update(
-            current["id"], with_group(body, client.automations.ensure_group)
-        ),
+        write=[
+            *group_step.steps(),
+            lambda: client.automations.update(current["id"], group_step.fill(body)),
+        ],
     )
 
 

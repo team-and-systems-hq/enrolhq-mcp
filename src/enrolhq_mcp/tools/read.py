@@ -1,6 +1,5 @@
 from typing import Annotated, Any, Literal
 
-from enrolhq.resources.email_templates import CREATABLE_KINDS
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
@@ -268,9 +267,17 @@ def forms(app: App) -> dict[str, Any]:
     }
 
 
+def page_wording(names: Names, pages: list[dict[str, Any]], read: Any) -> Any:
+    by_campus = {
+        str(names.campuses.get(page.get("campus"), page.get("campus"))): read(page) or ""
+        for page in pages
+    }
+    distinct = set(by_campus.values())
+    return by_campus if len(distinct) > 1 else next(iter(distinct), "")
+
+
 def form_settings(names: Names, definition: dict[str, Any]) -> dict[str, Any]:
-    pages = definition.get("campus_cms_settings") or [{}]
-    after = pages[0].get("after_submit_settings") or {}
+    pages = definition.get("campus_cms_settings") or []
     return {
         "title": definition.get("title"),
         "slug": definition.get("form_slug"),
@@ -288,8 +295,12 @@ def form_settings(names: Names, definition: dict[str, Any]) -> dict[str, Any]:
             names.campuses.get(campus, campus)
             for campus in definition.get("allowed_campuses") or []
         ],
-        "introduction_html": pages[0].get("introductory_html") or "",
-        "confirmation_html": after.get("confirmation_html") or "",
+        "introduction_html": page_wording(names, pages, lambda page: page.get("introductory_html")),
+        "confirmation_html": page_wording(
+            names,
+            pages,
+            lambda page: (page.get("after_submit_settings") or {}).get("confirmation_html"),
+        ),
     }
 
 
@@ -384,7 +395,7 @@ def email_template(app: App, name: str | None) -> dict[str, Any]:
                 **template_view(names, full),
                 "recipient": recipient_label(full.get("recipient_type")),
                 "kind": full.get("kind"),
-                "built_in": full.get("kind") not in CREATABLE_KINDS,
+                "system": bool(full.get("is_system")),
                 "is_archived": bool(full.get("is_archived")),
                 "attachments": [
                     item.get("attachment_file_name") for item in full.get("attachments") or []
@@ -490,10 +501,20 @@ def automations(app: App) -> dict[str, Any]:
     return {"automation_count": len(rows), "automations": rows}
 
 
+def find_automation(app: App, name: str) -> dict[str, Any] | None:
+    rows = app.client.automations.find(name)
+    if len(rows) > 1:
+        raise ToolError(
+            f"{len(rows)} automations are called {name!r}. Rename them in EnrolHQ so each "
+            "name is used once, then try again."
+        )
+    return rows[0] if rows else None
+
+
 def automation(app: App, name: str | None) -> dict[str, Any]:
     if not name:
         raise ToolError("Name the automation: pass its name.")
-    row = app.client.automations.find(name)
+    row = find_automation(app, name)
     if row is None:
         raise ToolError(f"No automation called {name!r}. Read the automations area for the names.")
     result = automation_view(Names(app), row)

@@ -14,6 +14,12 @@ from .read import form_settings
 from .settings import APPLY
 
 SLUG = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
+AUDIENCE = (
+    "allowed_application_statuses",
+    "allowed_entry_grades",
+    "allowed_entry_years",
+    "allowed_campuses",
+)
 SLUG_LIMIT = 64
 
 CHOICE_TYPES = {"SELECT", "RADIO", "CHECKBOX"}
@@ -212,10 +218,21 @@ def create_form(
             "Give the form a title, and a slug of lower-case letters, digits and hyphens."
         )
     for row in client.forms.list(page_size=1000):
-        if same(title, row.get("title")) or slug == row.get("form_slug"):
+        built_in = row.get("kind") not in (None, "CUSTOM")
+        if same(title, row.get("title")) and built_in:
+            raise ToolError(
+                f"{row.get('title')!r} is the name of a built-in form. Give the new form "
+                "another title."
+            )
+        if same(title, row.get("title")):
             raise ToolError(
                 f"A form called {row.get('title')!r} already exists. Change its steps with "
                 "enrolhq_save_form_draft."
+            )
+        if slug == row.get("form_slug"):
+            raise ToolError(
+                f"The address {slug!r} is already used by the form {row.get('title')!r}. "
+                "Pass another slug."
             )
     prepared = prepare_steps(steps)
     check_overrides(app, field_overrides)
@@ -299,6 +316,19 @@ def update_form_settings(
     if not patch:
         raise ToolError("Pass at least one setting to change.")
     after_definition = {**definition, **patch}
+    audience = {key for key in patch if key in AUDIENCE and patch[key]}
+    if after_definition.get("is_private") and audience:
+        raise ToolError(
+            "A private form is reached only through a link staff send, so it cannot be "
+            "limited to statuses, year levels, entry years or campuses."
+        )
+    creates_students = after_definition.get("is_profile_creation_allowed")
+    if creates_students and "allowed_application_statuses" in audience:
+        raise ToolError(
+            "This form creates new student records, so it cannot be limited to statuses."
+        )
+    if after_definition.get("is_private"):
+        after_definition.update({key: [] for key in AUDIENCE})
     return finish(
         app,
         tool="enrolhq_update_form_settings",
@@ -347,7 +377,10 @@ def register(add: Any, app: App) -> None:
         ] = None,
         private: Annotated[
             bool | None,
-            Field(description="A private form is only reached through a link staff send."),
+            Field(
+                description="A private form is only reached through a link staff send. "
+                "Making a form private clears who it is shown to."
+            ),
         ] = None,
         only_statuses: Annotated[
             list[str] | None,
@@ -365,10 +398,15 @@ def register(add: Any, app: App) -> None:
             list[str] | None, Field(description="Show only to these campuses. Empty means any.")
         ] = None,
         introduction_html: Annotated[
-            str | None, Field(description="HTML shown above the form's first step.")
+            str | None,
+            Field(description="HTML shown above the form's first step, on every campus's page."),
         ] = None,
         confirmation_html: Annotated[
-            str | None, Field(description="HTML shown after the parent submits.")
+            str | None,
+            Field(
+                description="HTML shown after the parent submits, on every campus's page that "
+                "shows a confirmation."
+            ),
         ] = None,
         apply: APPLY = False,
     ) -> dict[str, Any]:

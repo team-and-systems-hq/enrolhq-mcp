@@ -194,3 +194,32 @@ def test_an_automation_is_refused_with_the_reason(
     with pytest.raises(ToolError, match=message):
         save(app, name, **options)
     assert api.writes() == []
+
+
+def test_two_automations_with_one_name_are_never_changed(app: App, api: FakeApi) -> None:
+    api.store["followups/"].append({**api.store["followups/"][0], "id": "a2"})
+
+    with pytest.raises(ToolError, match="2 automations are called 'Tour reminder'. Rename"):
+        save(app, "Tour reminder", active=False)
+    assert api.writes() == []
+
+
+def test_an_automation_is_not_renamed_onto_another(app: App, api: FakeApi) -> None:
+    api.store["followups/"].append({**api.store["followups/"][0], "id": "a2", "name": "Welcome"})
+
+    with pytest.raises(ToolError, match="An automation called 'Welcome' already exists"):
+        save(app, "Tour reminder", new_name=" welcome ")
+    save(app, "Tour reminder", new_name="TOUR REMINDER")
+
+    assert [body["name"] for _, _, body in api.writes()] == ["TOUR REMINDER"]
+
+
+def test_the_schools_own_label_wins_over_another_status_default(app: App, api: FakeApi) -> None:
+    rows = api.store["application-status-settings/"]
+    rows[0]["status_label"] = "Wait List"
+
+    save(app, "Tour reminder", set_status="wait list", only_statuses=["Enquiry - Online"])
+
+    body = api.writes()[0][2]
+    assert body["target_application_status"] == 0
+    assert body["allowed_application_statuses"] == [0]

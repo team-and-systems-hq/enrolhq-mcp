@@ -5,7 +5,7 @@ from pydantic import Field
 
 from ..api import App
 from ..changes import change, diff, finish
-from .names import Names, group_note, recipient_code, recipient_label, same, with_group
+from .names import GroupStep, Names, group_note, recipient_code, recipient_label, same
 from .read import template_view
 from .settings import APPLY
 
@@ -49,6 +49,8 @@ def save_email_template(
     if staff_recipients is not None:
         patch["staff_recipients"] = staff_recipients
     if group is not None:
+        if not group.strip():
+            raise ToolError("An email template must be in a group. Name the group to move it to.")
         patch["group"] = names.group_id(names.template_groups, group)
     if signature is not None:
         patch["signature"] = (
@@ -56,11 +58,20 @@ def save_email_template(
             if signature.strip()
             else None
         )
-    rows = [
-        row
-        for row in names.templates
-        if same(name, row.get("name")) and code in (None, row.get("recipient_type"))
-    ]
+    named = [row for row in names.templates if same(name, row.get("name"))]
+    live = [row for row in named if not row.get("is_archived")]
+    rows = [row for row in live if code in (None, row.get("recipient_type"))]
+    if named and not live:
+        raise ToolError(
+            f"{named[0].get('name')!r} is archived. Bring it back in EnrolHQ before changing it."
+        )
+    if live and not rows:
+        versions = ", ".join(recipient_label(row.get("recipient_type")) for row in live)
+        raise ToolError(
+            f"{live[0].get('name')!r} has no {recipient_label(code)} version. Its versions: "
+            f"{versions}. Leave recipient out to change every version, or use a new name for "
+            "a new template."
+        )
     if not rows:
         if subject is None or body_html is None or new_name is not None:
             who = f" for {recipient_label(code)}" if code else ""
@@ -86,6 +97,7 @@ def save_email_template(
             "is_single_email_per_recipient": False,
         }
         view = {**template_view(names, body), "recipient": recipient_label(code)}
+        group_step = GroupStep(body, client.email_templates.ensure_group)
         return finish(
             app,
             tool="enrolhq_save_email_template",
@@ -97,9 +109,10 @@ def save_email_template(
                 "kind": body["kind"],
                 **group_note(body),
             },
-            write=lambda: client.email_templates.create(
-                with_group(body, client.email_templates.ensure_group)
-            ),
+            write=[
+                *group_step.steps(),
+                lambda: client.email_templates.create(group_step.fill(body)),
+            ],
         )
     if not patch:
         raise ToolError("Pass at least one thing to change, such as subject or body_html.")
@@ -110,6 +123,7 @@ def save_email_template(
         for row in diff(template_view(names, current), template_view(names, {**current, **patch})):
             field = f"{label}: {row['field']}" if len(currents) > 1 else row["field"]
             changes.append({**row, "field": field})
+    group_step = GroupStep(patch, client.email_templates.ensure_group)
     return finish(
         app,
         tool="enrolhq_save_email_template",
@@ -122,12 +136,14 @@ def save_email_template(
             "recipients": [recipient_label(row.get("recipient_type")) for row in currents],
             **group_note(patch),
         },
-        write=lambda: [
-            client.email_templates.update(
-                current["id"],
-                with_group({**current, **patch}, client.email_templates.ensure_group),
-            )
-            for current in currents
+        write=[
+            *group_step.steps(),
+            *[
+                lambda current=current: client.email_templates.update(
+                    current["id"], group_step.fill({**current, **patch})
+                )
+                for current in currents
+            ],
         ],
     )
 
