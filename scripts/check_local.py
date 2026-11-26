@@ -11,7 +11,11 @@ from enrolhq_mcp.config import Settings
 from enrolhq_mcp.server import build_server
 
 FORM = "MCP Check Form"
+NEW_FORM = "MCP Check New Form"
 EVENT = "MCP Check Tour"
+TEMPLATE = "MCP Check Follow-up"
+SIGNATURE = "MCP Check Registrar"
+AUTOMATION = "MCP Check Automation"
 STEPS = [
     {
         "title": "Consent",
@@ -232,6 +236,208 @@ async def check(run: Checker) -> None:
         "the published form has every element",
         elements == ["intro", "photo_ok", "caption_name", "agree", "signature"],
         elements,
+    )
+
+    await run.change("enrolhq_create_form", title=NEW_FORM, steps=STEPS)
+    await run.change(
+        "enrolhq_update_form_settings",
+        form=NEW_FORM,
+        only_entry_years=[2031],
+        only_year_levels=[level["year_level"]],
+        only_campuses=[campus],
+        introduction_html="<p>Please complete every step.</p>",
+        confirmation_html="<p>Thank you.</p>",
+    )
+    created = await run.read("form", form=NEW_FORM)
+    settings = created.get("settings") or {}
+    run.expect(
+        "the new form starts as an inactive draft",
+        (created.get("is_active"), created.get("latest_version_is_published")) == (False, False)
+        and [step["name"] for step in created.get("steps", [])] == ["consent", "sign"],
+        created,
+    )
+    run.expect(
+        "form settings were saved",
+        settings.get("only_entry_years") == [2031]
+        and settings.get("only_year_levels") == [level["year_level"]]
+        and settings.get("only_campuses") == [campus]
+        and settings.get("introduction_html") == "<p>Please complete every step.</p>"
+        and settings.get("confirmation_html") == "<p>Thank you.</p>",
+        settings,
+    )
+    await run.change("enrolhq_publish_form", form=NEW_FORM, activate=True)
+    await run.change(
+        "enrolhq_update_form_settings", form=NEW_FORM, active=False, title=NEW_FORM + " 2"
+    )
+    renamed = await run.read("form", form=NEW_FORM + " 2")
+    run.expect(
+        "the form was renamed and switched off with its steps kept",
+        renamed.get("is_active") is False
+        and [step["name"] for step in renamed.get("steps", [])] == ["consent", "sign"],
+        renamed,
+    )
+
+    listed = (await run.read("email_templates")).get("templates") or []
+    run.expect("email templates are listed", bool(listed), listed)
+    tag_kinds = (await run.read("email_merge_tags")).get("kinds") or {}
+    run.expect("merge tag kinds are listed", "PROFILE" in tag_kinds, tag_kinds)
+    tags = (await run.read("email_merge_tags", section="profile")).get("tags") or []
+    run.expect(
+        "merge tags are listed",
+        "{{ profile.first_name }}" in [tag.get("tag") for tag in tags],
+        tags[:3],
+    )
+    await run.change(
+        "enrolhq_save_email_signature",
+        name=SIGNATURE,
+        body_html="<div>{{ campus.registrar_name }}</div>",
+    )
+    await run.change(
+        "enrolhq_save_email_signature", name=SIGNATURE, body_html="<div>{{ campus.email }}</div>"
+    )
+    signatures = (await run.read("email_signatures")).get("signatures") or []
+    run.expect(
+        "the signature was saved",
+        {"name": SIGNATURE, "body_html": "<div>{{ campus.email }}</div>"} in signatures,
+        signatures,
+    )
+    await run.change(
+        "enrolhq_save_email_template",
+        name=TEMPLATE,
+        subject="Any questions about {{ school.settings.name }}?",
+        body_html="<div>Dear {{ profile.parents_salutation }},</div>",
+        signature=SIGNATURE,
+    )
+    await run.change(
+        "enrolhq_save_email_template",
+        name=TEMPLATE,
+        subject="A question about {{ profile.first_name }}",
+        group="MCP Check Group",
+    )
+    saved = (await run.read("email_template", name=TEMPLATE)).get("templates") or []
+    run.expect(
+        "the template was created, then changed",
+        [
+            (
+                t["group"],
+                t["recipient"],
+                t["subject"],
+                t["body_html"],
+                t["signature"],
+                t["built_in"],
+            )
+            for t in saved
+        ]
+        == [
+            (
+                "MCP Check Group",
+                "All Carers",
+                "A question about {{ profile.first_name }}",
+                "<div>Dear {{ profile.parents_salutation }},</div>",
+                SIGNATURE,
+                False,
+            )
+        ],
+        saved,
+    )
+    built_in = next((row for row in listed if row.get("kind") == "ENQUIRY_PARENT"), None)
+    run.expect("the enquiry template exists", built_in is not None, listed[:5])
+    if built_in is not None:
+        await run.change(
+            "enrolhq_save_email_template",
+            name=built_in["name"],
+            subject="Thank you for enquiring at {{ school.settings.name }}",
+        )
+        versions = (await run.read("email_template", name=built_in["name"])).get("templates")
+        run.expect(
+            "every version of a built-in template was changed",
+            bool(versions)
+            and {t["subject"] for t in versions}
+            == {"Thank you for enquiring at {{ school.settings.name }}"},
+            versions,
+        )
+    broken = await run.client.call_tool(
+        "enrolhq_save_email_template",
+        {"name": TEMPLATE, "body_html": "{% if %}broken", "apply": True},
+    )
+    run.expect(
+        "a body EnrolHQ cannot render is refused",
+        broken.is_error and "Nothing was saved" in broken.content[0].text,
+        broken.content[0].text,
+    )
+
+    events = (await run.read("automation_events")).get("events") or []
+    run.expect(
+        "automation events are listed with what they need",
+        {"event": "Enquiry Form Submitted", "code": "ENQUIRY_FORM_SUBMITTED"} in events
+        and any(row.get("needs") == "event_kind" for row in events)
+        and any(row.get("needs") == "form" for row in events),
+        events[:5],
+    )
+    status = (context.get("application_statuses") or [""])[0]
+    await run.change(
+        "enrolhq_save_automation",
+        name=AUTOMATION,
+        when=[
+            {"event": "Enquiry Form Submitted"},
+            {"event": "EVENT_BOOKING_FORM_SUBMITTED", "event_kind": "School Tour"},
+            {"event": "Custom Form Submitted", "form": FORM},
+        ],
+        cancel_when=[{"event": "EOI_SUBMITTED"}],
+        delay_hours=72,
+        email_templates=[TEMPLATE],
+        only_entry_years=[2031],
+        only_campuses=[campus],
+        group="MCP Check Reminders",
+    )
+    automation = await run.read("automation", name=AUTOMATION)
+    run.expect(
+        "the automation was created switched off",
+        automation.get("active") is False
+        and automation.get("group") == "MCP Check Reminders"
+        and automation.get("when")
+        == [
+            {"event": "Enquiry Form Submitted"},
+            {"event": "Event Booking Form Submitted", "event_kind": "School Tour"},
+            {"event": "Custom Form Submitted", "form": FORM},
+        ]
+        and automation.get("delay_hours") == 72
+        and automation.get("email_templates") == [TEMPLATE]
+        and automation.get("only_entry_years") == [2031]
+        and automation.get("only_campuses") == [campus],
+        automation,
+    )
+    await run.change(
+        "enrolhq_save_automation",
+        name=AUTOMATION,
+        active=True,
+        delay_hours=24,
+        set_status=status,
+        only_year_levels=[level["year_level"]],
+    )
+    automation = await run.read("automation", name=AUTOMATION)
+    run.expect(
+        "the automation was changed and switched on, keeping the rest",
+        automation.get("active") is True
+        and automation.get("delay_hours") == 24
+        and automation.get("set_status") == status
+        and automation.get("only_year_levels") == [level["year_level"]]
+        and automation.get("email_templates") == [TEMPLATE]
+        and len(automation.get("when") or []) == 3,
+        automation,
+    )
+    await run.change("enrolhq_save_automation", name=AUTOMATION, active=False, set_status="")
+    automation = await run.read("automation", name=AUTOMATION)
+    run.expect(
+        "the automation was switched off",
+        automation.get("active") is False and automation.get("set_status") is None,
+        automation,
+    )
+    listed_automations = (await run.read("automations")).get("automations") or []
+    run.expect(
+        "the automation is in the list",
+        AUTOMATION in [row.get("name") for row in listed_automations],
+        listed_automations,
     )
 
 

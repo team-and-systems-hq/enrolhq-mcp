@@ -5,6 +5,8 @@ from urllib.parse import urlparse
 from schoolcms.accounts.factories import StaffFactory
 from schoolcms.custom_form.factories import CustomFormFactory
 from schoolcms.dictionary.factories import CountryFactory
+from schoolcms.mails.models import EmailTemplateTag
+from schoolcms.mails.services import create_initial_templates
 from schoolcms.token.services import create_refresh_token
 
 PROJECT = os.environ["ENROLHQ_MCP_DIR"]
@@ -16,6 +18,14 @@ def test_enrolhq_mcp_tools_against_the_real_api(live_server, school, siblings_st
     user = StaffFactory.create(school=school, is_superuser=True)
     _, api_token = create_refresh_token(user, permanent=True)
     CustomFormFactory.create(school=school, title="MCP Check Form", is_active=False)
+    create_initial_templates(school)
+    EmailTemplateTag.objects.create(
+        kind="PROFILE",
+        label="First name",
+        description="",
+        example_result="Sam",
+        tag="{{ profile.first_name }}",
+    )
     CountryFactory.create(
         id=554, alpha_2_code="NZ", alpha_3_code="NZL", name="New Zealand", sacc_id=1201
     )

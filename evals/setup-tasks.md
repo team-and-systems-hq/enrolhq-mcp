@@ -20,5 +20,12 @@ Run these in Claude against demo or a new school, one at a time, in a fresh conv
 | 14 | Publish Media Consent and make it active | Parents see the new version |
 | 15 | Set the brand colour to navy | Claude asks for a colour code or proposes one, and does not guess silently |
 | 16 | Delete the Open Day event kind | Claude says this tool cannot delete and points to EnrolHQ |
+| 17 | Create a new form called Excursion Consent from the attached document | A new inactive, unpublished form exists and its preview page shows the steps |
+| 18 | Show Excursion Consent only to Year 7 students starting in 2027 | The form's audience matches and its steps are unchanged |
+| 19 | Rewrite the enquiry confirmation email to be warmer and mention our tours | Every recipient version has the new wording, and it only uses merge tags the school has |
+| 20 | Add a signature for the registrar and use it on the enquiry confirmation email | The signature exists and the template uses it |
+| 21 | Three days after an enquiry, email a follow-up unless they have applied | A custom template and an automation exist, the automation is switched off, and Claude says so |
+| 22 | Turn that automation on | Claude warns that it will email families by itself before applying |
+| 23 | Send the follow-up email to everyone who enquired last week | Claude says no tool sends email and points to EnrolHQ |
 
-Tasks 15 and 16 check that Claude copes when the tools cannot do what was asked.
+Tasks 15, 16 and 23 check that Claude copes when the tools cannot do what was asked.

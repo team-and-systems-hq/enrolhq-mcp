@@ -1,6 +1,6 @@
 # EnrolHQ Setup for Claude
 
-A local MCP server that lets Claude set up an EnrolHQ school: school details, branding, page wording, year levels, form fields, events and custom forms. It is phase 0 of the EnrolHQ MCP plan, built for the EnrolHQ team to onboard new schools faster.
+A local MCP server that lets Claude set up an EnrolHQ school: school details, branding, page wording, year levels, form fields, events, custom forms, email templates and automations. It is phase 0 of the EnrolHQ MCP plan, built for the EnrolHQ team to onboard new schools faster.
 
 It runs on your own computer, inside the Claude desktop app or Claude Code, and talks to one school through that school's API token. It does not read student or family records.
 
@@ -86,7 +86,9 @@ claude mcp add enrolhq-newschool --scope user \
 - "This school runs Years 9 to 13. Offer those for 2027 to 2030 and switch the rest off."
 - "Add School Tour as an event kind, then create a Principal's Tour every Tuesday in March at 9:30 for 20 people."
 - "Change the How did you hear about us options to Word of mouth, Open Day, Website, Other."
-- "Here is the school's media consent form as a PDF. Build it as a draft in the form called Media Consent."
+- "Here is the school's media consent form as a PDF. Create it as a new form called Media Consent."
+- "Rewrite the enquiry confirmation email in the school's voice and sign it off from the registrar."
+- "Three days after an enquiry, send a follow-up email unless they have already applied. Leave it switched off for me to check."
 
 Claude shows the preview first. Say yes and it applies the change.
 
@@ -95,7 +97,7 @@ Claude shows the preview first. Say yes and it applies the change.
 | Tool | What it does |
 | --- | --- |
 | `enrolhq_get_school_context` | Which school this is, its campuses, year levels, status labels and event kinds, and whether saving is on |
-| `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form |
+| `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form, email templates, signatures and merge tags, automations and the events they can wait for |
 | `enrolhq_update_school_details` | Name, time zone, country and other single-value school settings |
 | `enrolhq_update_campus` | A campus's contact details, staff names and address |
 | `enrolhq_add_campus` | Add a campus, copying staff access, sender email and images from the main campus |
@@ -107,10 +109,23 @@ Claude shows the preview first. Say yes and it applies the change.
 | `enrolhq_update_event_settings` | Add event kinds, switch kinds off and change event settings |
 | `enrolhq_save_event` | Create an event with sessions, or add sessions to an existing one |
 | `enrolhq_get_form_guide` | The reference Claude reads before building a custom form |
+| `enrolhq_create_form` | Create a custom form with its first draft, inactive and unpublished |
 | `enrolhq_save_form_draft` | Replace a custom form's steps with a new draft |
+| `enrolhq_update_form_settings` | A form's title, address, who it is shown to, and its introduction and confirmation wording |
 | `enrolhq_publish_form` | Publish a draft and, if asked, make the form active |
+| `enrolhq_save_email_template` | Change an email template's subject, body, sender or signature, or create a new template |
+| `enrolhq_save_email_signature` | Create or change an email signature |
+| `enrolhq_save_automation` | Create or change an automation: the events that start it, the delay, the emails it sends, the status it sets and who it runs for |
 
-Left out on purpose: custom scripts, payment settings, users and roles, API tokens, font uploads, and anything about students or families. A custom form has to exist in EnrolHQ before its steps can be built here. A campus cannot be removed through the API, so check the preview before adding one.
+Left out on purpose: custom scripts, payment settings (including payment on a form), users and roles, API tokens, font uploads, SMS, and anything about students or families. No tool sends an email. A campus cannot be removed through the API, so check the preview before adding one. Deleting or archiving a template, and deleting an automation, are done in EnrolHQ.
+
+### Emails and automations
+
+An email template is a Django template. Claude reads the school's merge tags from the `email_merge_tags` area, and EnrolHQ refuses to save a template it cannot render. The same template name usually exists once per recipient (primary carer, secondary carers), and a change reaches every version unless one recipient is named.
+
+Built-in templates, such as the enquiry confirmation, are sent by EnrolHQ when the matching thing happens, so new wording reaches families from the next send.
+
+An automation that is switched on emails families by itself each time its event happens. A new automation starts switched off, the preview says when a change would leave one sending email, and switching one on only affects events from then on. Keep this to demo and new schools like the rest of the tool.
 
 ## The change record
 

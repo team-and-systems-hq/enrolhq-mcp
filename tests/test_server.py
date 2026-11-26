@@ -17,7 +17,7 @@ READ_TOOLS = {"enrolhq_get_school_context", "enrolhq_get_setup", "enrolhq_get_fo
 def test_every_tool_is_named_titled_and_labelled(server: MCPServer) -> None:
     tools = asyncio.run(server.list_tools())
 
-    assert len(tools) == 15
+    assert len(tools) == 20
     for tool in tools:
         assert re.fullmatch(r"enrolhq_[a-z_]{1,56}", tool.name)
         assert tool.title

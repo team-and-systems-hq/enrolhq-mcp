@@ -1,9 +1,11 @@
 from typing import Annotated, Any, Literal
 
+from enrolhq.resources.email_templates import CREATABLE_KINDS
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..api import App, choices, custom_form, find_campus, grade_label, is_scalar
+from .names import Names, recipient_label, same
 
 Area = Literal[
     "school_details",
@@ -16,6 +18,13 @@ Area = Literal[
     "events",
     "forms",
     "form",
+    "email_templates",
+    "email_template",
+    "email_signatures",
+    "email_merge_tags",
+    "automations",
+    "automation",
+    "automation_events",
 ]
 
 FORMS = ("eoi", "enr", "enq", "evt")
@@ -259,6 +268,31 @@ def forms(app: App) -> dict[str, Any]:
     }
 
 
+def form_settings(names: Names, definition: dict[str, Any]) -> dict[str, Any]:
+    pages = definition.get("campus_cms_settings") or [{}]
+    after = pages[0].get("after_submit_settings") or {}
+    return {
+        "title": definition.get("title"),
+        "slug": definition.get("form_slug"),
+        "active": bool(definition.get("is_active")),
+        "private": bool(definition.get("is_private")),
+        "only_statuses": [
+            names.statuses.get(status, status)
+            for status in definition.get("allowed_application_statuses") or []
+        ],
+        "only_year_levels": [
+            names.grades.get(grade, grade) for grade in definition.get("allowed_entry_grades") or []
+        ],
+        "only_entry_years": definition.get("allowed_entry_years") or [],
+        "only_campuses": [
+            names.campuses.get(campus, campus)
+            for campus in definition.get("allowed_campuses") or []
+        ],
+        "introduction_html": pages[0].get("introductory_html") or "",
+        "confirmation_html": after.get("confirmation_html") or "",
+    }
+
+
 def form_details(app: App, form: str | None, full: bool) -> dict[str, Any]:
     if not form:
         raise ToolError("Name the form: pass its title in the form argument.")
@@ -271,6 +305,7 @@ def form_details(app: App, form: str | None, full: bool) -> dict[str, Any]:
         "slug": definition.get("form_slug"),
         "is_active": definition.get("is_active"),
         "latest_version_is_published": bool(schema.get("is_published")),
+        "settings": form_settings(Names(app), definition),
         "field_overrides": schema.get("local_fields_settings") or {},
     }
     if full:
@@ -295,6 +330,201 @@ def form_details(app: App, form: str | None, full: bool) -> dict[str, Any]:
     }
 
 
+def email_templates(app: App) -> dict[str, Any]:
+    names = Names(app)
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in names.templates:
+        entry = grouped.setdefault(
+            str(row.get("name")),
+            {
+                "name": row.get("name"),
+                "recipients": [],
+                "group": names.template_groups.get(row.get("group")),
+                "kind": row.get("kind"),
+                "subject": row.get("subject_template"),
+            },
+        )
+        entry["recipients"].append(recipient_label(row.get("recipient_type")))
+        if row.get("is_archived"):
+            entry["is_archived"] = True
+        if row.get("subject_template") != entry["subject"]:
+            entry["subjects_differ"] = True
+    return {
+        "template_count": len(names.templates),
+        "templates": sorted(grouped.values(), key=lambda e: (str(e["group"]), str(e["name"]))),
+    }
+
+
+def template_view(names: Names, row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": row.get("name"),
+        "group": names.template_groups.get(row.get("group")),
+        "subject": row.get("subject_template"),
+        "body_html": row.get("html_template"),
+        "from_email": row.get("from_email") or "",
+        "signature": names.signatures.get(row.get("signature")),
+        "staff_recipients": row.get("staff_recipients") or [],
+    }
+
+
+def email_template(app: App, name: str | None) -> dict[str, Any]:
+    if not name:
+        raise ToolError("Name the email template: pass its name.")
+    names = Names(app)
+    rows = [row for row in names.templates if same(name, row.get("name"))]
+    if not rows:
+        raise ToolError(
+            f"No email template called {name!r}. Read the email_templates area for the names."
+        )
+    templates = []
+    for row in rows:
+        full = app.client.email_templates.get(row["id"])
+        templates.append(
+            {
+                **template_view(names, full),
+                "recipient": recipient_label(full.get("recipient_type")),
+                "kind": full.get("kind"),
+                "built_in": full.get("kind") not in CREATABLE_KINDS,
+                "is_archived": bool(full.get("is_archived")),
+                "attachments": [
+                    item.get("attachment_file_name") for item in full.get("attachments") or []
+                ],
+            }
+        )
+    return {"templates": templates}
+
+
+def email_signatures(app: App) -> dict[str, Any]:
+    client = app.client
+    return {
+        "signatures": [
+            {
+                "name": row.get("name"),
+                "body_html": client.email_templates.get_signature(row["id"]).get("html_template"),
+            }
+            for row in client.email_templates.signatures()
+        ]
+    }
+
+
+def email_merge_tags(app: App, kind: str | None) -> dict[str, Any]:
+    tags = app.client.email_templates.tags()
+    counts: dict[str, int] = {}
+    for tag in tags:
+        counts[str(tag.get("kind"))] = counts.get(str(tag.get("kind")), 0) + 1
+    if kind is None:
+        return {
+            "kinds": dict(sorted(counts.items())),
+            "note": "Pass section with one kind to list its tags.",
+        }
+    rows = [tag for tag in tags if same(kind, tag.get("kind"))]
+    if not rows:
+        raise ToolError(f"No merge tag kind {kind!r}. Kinds: {choices(counts)}.")
+    keys = (
+        ("label", "label"),
+        ("tag", "tag"),
+        ("description", "description"),
+        ("example", "example_result"),
+    )
+    return {
+        "kind": rows[0].get("kind"),
+        "tags": [{key: tag[source] for key, source in keys if tag.get(source)} for tag in rows],
+    }
+
+
+def automation_view(names: Names, row: dict[str, Any]) -> dict[str, Any]:
+    trigger = row.get("trigger") or {}
+    return {
+        "name": row.get("name"),
+        "active": bool(trigger.get("is_active")),
+        "group": names.automation_groups.get(row.get("group")),
+        "when": [names.event_view(code) for code in trigger.get("trigger_event_codes") or []],
+        "cancel_when": [names.event_view(code) for code in trigger.get("cancel_event_codes") or []],
+        "delay_hours": trigger.get("delay_hours") or 0,
+        "email_templates": sorted(
+            {
+                str(names.template_names.get(template, template))
+                for template in row.get("email_templates") or []
+            }
+        ),
+        "set_status": names.statuses.get(row.get("target_application_status")),
+        "only_statuses": [
+            names.statuses.get(status, status)
+            for status in row.get("allowed_application_statuses") or []
+        ],
+        "exclude_statuses": [
+            names.statuses.get(status, status)
+            for status in row.get("exclude_application_statuses") or []
+        ],
+        "only_year_levels": [
+            names.grades.get(grade, grade) for grade in row.get("allowed_entry_grades") or []
+        ],
+        "only_entry_years": row.get("allowed_entry_years") or [],
+        "only_campuses": [
+            names.campuses.get(campus, campus) for campus in row.get("allowed_campuses") or []
+        ],
+    }
+
+
+def managed_in_enrolhq(row: dict[str, Any]) -> dict[str, Any]:
+    parts = {
+        "sms_templates": len(row.get("carer_sms_templates") or []),
+        "identity_lock_action": row.get("identity_lock_action"),
+        "custom_category_options_set": len(row.get("custom_categories_options") or []),
+        "only_custom_category_options": len(row.get("allowed_custom_categories_options") or []),
+        "only_attendance_types": len(row.get("allowed_attendance_types") or []),
+    }
+    return {key: value for key, value in parts.items() if value}
+
+
+def automations(app: App) -> dict[str, Any]:
+    names = Names(app)
+    rows = [
+        {
+            key: value
+            for key, value in automation_view(names, row).items()
+            if value not in ([], None)
+        }
+        for row in app.client.automations.list(page_size=1000)
+    ]
+    return {"automation_count": len(rows), "automations": rows}
+
+
+def automation(app: App, name: str | None) -> dict[str, Any]:
+    if not name:
+        raise ToolError("Name the automation: pass its name.")
+    row = app.client.automations.find(name)
+    if row is None:
+        raise ToolError(f"No automation called {name!r}. Read the automations area for the names.")
+    result = automation_view(Names(app), row)
+    extras = managed_in_enrolhq(row)
+    if extras:
+        result["managed_in_enrolhq"] = extras
+    return result
+
+
+def automation_events(app: App) -> dict[str, Any]:
+    names = Names(app)
+    codes = names.event_codes
+    hours = codes.get("reminder_hours_map") or {}
+    rows = []
+    for code, label in names.events.items():
+        row: dict[str, Any] = {"event": label, "code": code}
+        if names.needs(code):
+            row["needs"] = names.needs(code)
+        if code in codes.get("staff", []):
+            row["about_staff"] = True
+        if code in hours:
+            row["fires_hours_before"] = hours[code]
+        rows.append(row)
+    return {
+        "events": rows,
+        "event_kinds": sorted(str(label) for label in names.kinds.values()),
+        "note": "An event with needs must name that thing: event_kind and form take a name, "
+        "detail_id takes the id EnrolHQ shows for the lead source, interview type or review.",
+    }
+
+
 def get_setup(
     app: App,
     area: str,
@@ -304,6 +534,7 @@ def get_setup(
     form: str | None,
     full: bool,
     event: str | None = None,
+    name: str | None = None,
 ) -> dict[str, Any]:
     readers = {
         "school_details": lambda: school_details(app),
@@ -316,6 +547,13 @@ def get_setup(
         "events": lambda: events(app, event),
         "forms": lambda: forms(app),
         "form": lambda: form_details(app, form, full),
+        "email_templates": lambda: email_templates(app),
+        "email_template": lambda: email_template(app, name),
+        "email_signatures": lambda: email_signatures(app),
+        "email_merge_tags": lambda: email_merge_tags(app, section),
+        "automations": lambda: automations(app),
+        "automation": lambda: automation(app, name),
+        "automation_events": lambda: automation_events(app),
     }
     return {"school": app.host, "area": area, "settings": readers[area]()}
 
@@ -332,7 +570,10 @@ def register(add: Any, app: App) -> None:
         ] = None,
         section: Annotated[
             str | None,
-            Field(description="For page_text: one section to return in full, such as enquiry."),
+            Field(
+                description="For page_text: one section to return in full, such as enquiry. "
+                "For email_merge_tags: one kind of tag, such as PROFILE."
+            ),
         ] = None,
         block: Annotated[
             str | None,
@@ -349,8 +590,12 @@ def register(add: Any, app: App) -> None:
             str | None,
             Field(description="For events: one event's name, to list its sessions and details."),
         ] = None,
+        name: Annotated[
+            str | None,
+            Field(description="For email_template and automation: its name."),
+        ] = None,
     ) -> dict[str, Any]:
-        return get_setup(app, area, campus, section, block, form, full, event)
+        return get_setup(app, area, campus, section, block, form, full, event, name)
 
     add(enrolhq_get_school_context, read_only=True)
     add(enrolhq_get_setup, read_only=True)
