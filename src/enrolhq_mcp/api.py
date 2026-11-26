@@ -20,18 +20,36 @@ from .config import Settings, value
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", re.IGNORECASE)
+
+API_PATH = re.compile(r"^/api/v[0-9]+[a-z]*/")
 
 NOT_CONNECTED = (
-    "EnrolHQ is not connected. Set ENROLHQ_BASE_URL (for example "
-    "https://yourschool.enrolhq.com.au/api/v2/) and ENROLHQ_API_TOKEN in this server's "
-    "settings, or in the file named by ENROLHQ_MCP_ENV_FILE."
+    "EnrolHQ is not connected. It needs the school's address (for example "
+    "https://yourschool.enrolhq.com.au) and an API token. In the Claude extension these are "
+    "the School address and API token settings. Elsewhere they are ENROLHQ_BASE_URL and "
+    "ENROLHQ_API_TOKEN in this server's settings, or in the file named by ENROLHQ_MCP_ENV_FILE."
 )
+
+
+def api_address(text: str) -> str:
+    address = text.strip()
+    if address and "://" not in address:
+        host = re.split(r"[:/]", address)[0]
+        address = f"{'http' if host in LOCAL_HOSTS else 'https'}://{address}"
+    parts = urlsplit(address)
+    if not parts.netloc:
+        return address
+    version = API_PATH.match(parts.path)
+    return f"{parts.scheme}://{parts.netloc}{version.group() if version else '/api/v2/'}"
 
 
 def usable_address(base_url: str) -> bool:
     parts = urlsplit(base_url)
     local = parts.scheme == "http" and parts.hostname in LOCAL_HOSTS
-    return (parts.scheme == "https" or local) and "/api/" in parts.path
+    host = parts.hostname or ""
+    named = bool(HOST.match(host)) and ("." in host or host in LOCAL_HOSTS)
+    return named and (parts.scheme == "https" or local) and "/api/" in parts.path
 
 
 class App:
@@ -42,7 +60,7 @@ class App:
     @property
     def client(self) -> EnrolHQClient:
         if self._client is None:
-            base_url = value("ENROLHQ_BASE_URL")
+            base_url = api_address(value("ENROLHQ_BASE_URL"))
             api_token = value("ENROLHQ_API_TOKEN")
             if not api_token or not usable_address(base_url):
                 raise ToolError(NOT_CONNECTED)
@@ -80,8 +98,9 @@ def translate_errors(fn: Callable[..., Any]) -> Callable[..., Any]:
             ) from exc
         except AuthenticationError as exc:
             raise ToolError(
-                "EnrolHQ did not accept the API token. Check that ENROLHQ_BASE_URL is the "
-                "school's own address and that the token is current."
+                "EnrolHQ did not accept the API token. Check that the school address "
+                "(ENROLHQ_BASE_URL) is the one the school's dashboard runs on, and that the "
+                "API token is current."
             ) from exc
         except EnrolHQError as exc:
             raise ToolError(f"The EnrolHQ request failed: {exc}") from exc

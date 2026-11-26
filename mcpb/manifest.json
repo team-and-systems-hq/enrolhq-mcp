@@ -1,0 +1,55 @@
+{
+  "manifest_version": "0.4",
+  "name": "enrolhq-setup",
+  "display_name": "EnrolHQ Setup",
+  "version": "0.0.0",
+  "description": "Set up an EnrolHQ school from Claude: details, branding, forms, events, emails and automations.",
+  "long_description": "Lets Claude set up one EnrolHQ school at a time: school details, campuses and their images, colours and fonts, page wording, year levels, form fields, events, custom forms, email templates and automations.\n\nEvery change is shown as a preview first. Nothing is saved unless Allow saving is switched on in this extension's settings and you approve the preview.\n\nFor demo and new schools that hold no family data yet. It does not read student or family records, and no tool sends an email.",
+  "author": {
+    "name": "EnrolHQ",
+    "url": "https://www.enrolhq.com.au"
+  },
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "src/server.py"],
+      "env": {
+        "ENROLHQ_BASE_URL": "${user_config.school_address}",
+        "ENROLHQ_API_TOKEN": "${user_config.api_token}",
+        "ENROLHQ_MCP_ALLOW_APPLY": "${user_config.allow_saving}"
+      }
+    }
+  },
+  "tools": [],
+  "keywords": ["enrolhq", "school", "enrolment", "onboarding"],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  },
+  "user_config": {
+    "school_address": {
+      "type": "string",
+      "title": "School address",
+      "description": "The address the school's EnrolHQ dashboard runs on, for example https://newschool.enrolhq.com.au",
+      "required": true
+    },
+    "api_token": {
+      "type": "string",
+      "title": "API token",
+      "description": "Your API token for that school. In EnrolHQ: profile icon, then API Token.",
+      "sensitive": true,
+      "required": true
+    },
+    "allow_saving": {
+      "type": "boolean",
+      "title": "Allow saving",
+      "description": "Off: Claude can read and preview only. On: Claude can save changes to this school after showing a preview.",
+      "default": false
+    }
+  }
+}
