@@ -308,11 +308,11 @@ def test_an_email_template_is_read_in_full_for_every_recipient(app: App) -> None
         "staff_recipients": [],
         "recipient": "Primary Carer",
         "kind": "ENQUIRY_PARENT",
-        "built_in": True,
+        "system": False,
         "is_archived": False,
         "attachments": ["prospectus.pdf"],
     }
-    assert read(app, "email_template", name="Tour reminder")["templates"][0]["built_in"] is False
+    assert read(app, "email_template", name="Enquiry Staff")["templates"][0]["system"] is True
     assert read(app, "email_signatures") == {
         "signatures": [{"name": "Registrar", "body_html": "<div>Sam Lee</div>"}]
     }
@@ -370,6 +370,30 @@ def test_automations_are_read_in_the_schools_own_words(app: App) -> None:
     }
     with pytest.raises(ToolError, match="No automation called 'Welcome'"):
         read(app, "automation", name="Welcome")
+
+
+def test_two_automations_with_one_name_are_not_guessed_between(app: App, api: FakeApi) -> None:
+    api.store["followups/"].append({**api.store["followups/"][0], "id": "a2"})
+
+    with pytest.raises(ToolError, match="2 automations are called 'Tour reminder'. Rename"):
+        read(app, "automation", name="Tour reminder")
+
+
+def test_form_wording_is_shown_per_campus_when_it_differs(app: App, api: FakeApi) -> None:
+    pages = api.store["forms/staff/f-custom/"]["campus_cms_settings"]
+    pages.append(
+        {
+            "id": "page2",
+            "campus": "c2",
+            "introductory_html": "<p>Juniors</p>",
+            "after_submit_settings": {"action": "REDIRECT_TO_PARENT_DASHBOARD"},
+        }
+    )
+
+    settings = read(app, "form", form="Media Consent")["settings"]
+
+    assert settings["introduction_html"] == {"Senior Campus": "", "Junior Campus": "<p>Juniors</p>"}
+    assert settings["confirmation_html"] == {"Senior Campus": "<p>Thanks.</p>", "Junior Campus": ""}
 
 
 def test_automation_events_say_what_each_one_needs(app: App) -> None:

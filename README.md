@@ -123,7 +123,7 @@ Left out on purpose: custom scripts, payment settings (including payment on a fo
 
 An email template is a Django template. Claude reads the school's merge tags from the `email_merge_tags` area, and EnrolHQ refuses to save a template it cannot render. The same template name usually exists once per recipient (primary carer, secondary carers), and a change reaches every version unless one recipient is named.
 
-Built-in templates, such as the enquiry confirmation, are sent by EnrolHQ when the matching thing happens, so new wording reaches families from the next send.
+A few system templates, such as sign-in codes and receipts, are sent by EnrolHQ itself. Every other template, including the enquiry confirmation, goes out when an automation or a staff member sends it. Either way, new wording reaches families from the next send.
 
 An automation that is switched on emails families by itself each time its event happens. A new automation starts switched off, the preview says when a change would leave one sending email, and switching one on only affects events from then on. Keep this to demo and new schools like the rest of the tool.
 

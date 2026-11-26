@@ -247,6 +247,10 @@ def test_a_new_form_starts_as_an_inactive_draft(app: App, api: FakeApi) -> None:
     assert [page["campus"] for page in body["campus_cms_settings"]] == ["c1"]
     with pytest.raises(ToolError, match="A form called 'Media Consent' already exists"):
         create_form(app, "media consent", steps(), None, None, True)
+    with pytest.raises(ToolError, match="'Enquiry' is the name of a built-in form"):
+        create_form(app, "enquiry", steps(), None, None, True)
+    with pytest.raises(ToolError, match="The address 'media-consent' is already used by"):
+        create_form(app, "Camp 2027", steps(), "media-consent", None, True)
     with pytest.raises(ToolError, match="Give the form a title, and a slug"):
         create_form(app, "Camp", steps(), "Camp Form!", None, True)
     assert len(api.writes()) == 1
@@ -306,4 +310,56 @@ def test_a_form_that_redirects_has_no_confirmation_wording(app: App, api: FakeAp
 
     with pytest.raises(ToolError, match="shows no confirmation text"):
         settings(app, "Media Consent", confirmation_html="<p>Thanks.</p>")
+    assert api.writes() == []
+
+
+def test_form_wording_changes_on_every_campus_page_and_says_so(app: App, api: FakeApi) -> None:
+    pages = api.store["forms/staff/f-custom/"]["campus_cms_settings"]
+    pages.append(
+        {
+            "id": "page2",
+            "campus": "c2",
+            "introductory_html": "<p>Juniors</p>",
+            "after_submit_settings": {"action": "SHOW_CONFIRMATION", "confirmation_html": "Bye"},
+        }
+    )
+
+    result = settings(app, "Media Consent", introduction_html="<p>Welcome</p>")
+
+    assert by_field(result) == {
+        "introduction_html": (
+            {"Senior Campus": "", "Junior Campus": "<p>Juniors</p>"},
+            "<p>Welcome</p>",
+        )
+    }
+    body = api.writes()[0][2]
+    assert [page["introductory_html"] for page in body["campus_cms_settings"]] == [
+        "<p>Welcome</p>",
+        "<p>Welcome</p>",
+    ]
+    assert [page["id"] for page in body["campus_cms_settings"]] == ["page1", "page2"]
+
+
+def test_a_private_form_has_no_audience(app: App, api: FakeApi) -> None:
+    with pytest.raises(ToolError, match="A private form is reached only through a link"):
+        settings(app, "Media Consent", private=True, only_year_levels=["Year 7"])
+    assert api.writes() == []
+
+    result = settings(app, "Media Consent", private=True)
+
+    assert by_field(result) == {
+        "private": (False, True),
+        "only_statuses": (["Waiting Pool"], []),
+        "only_entry_years": ([2027], []),
+    }
+    body = api.writes()[0][2]
+    assert (body["is_private"], body["allowed_entry_years"]) == (True, [])
+    assert body["allowed_application_statuses"] == []
+
+
+def test_a_form_that_creates_students_is_not_limited_by_status(app: App, api: FakeApi) -> None:
+    api.store["forms/staff/f-custom/"]["is_profile_creation_allowed"] = True
+
+    with pytest.raises(ToolError, match="creates new student records"):
+        settings(app, "Media Consent", only_statuses=["Waiting Pool"])
     assert api.writes() == []

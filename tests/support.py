@@ -2,7 +2,7 @@ import asyncio
 import copy
 from typing import Any
 
-from enrolhq import EnrolHQClient, NotFoundError
+from enrolhq import EnrolHQClient, NotFoundError, ValidationError
 from mcp import Client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
@@ -26,6 +26,7 @@ class FakeApi:
     def __init__(self, store: dict[str, Any]) -> None:
         self.store = store
         self.requests: list[tuple[str, str, Any]] = []
+        self.refuse: set[str] = set()
 
     def lookup(self, path: str) -> Any:
         if path in self.store:
@@ -49,6 +50,8 @@ class FakeApi:
     def put(self, url: str, json: Any = None, **kwargs: Any) -> Response:
         path = url.removeprefix(BASE)
         body = copy.deepcopy(json)
+        if path in self.refuse:
+            raise ValidationError(400, detail={"html_template": ["Could not render."]})
         self.requests.append(("PUT", path, body))
         if path.endswith(BATCH):
             rows = [{"id": f"new-{index}", **row} for index, row in enumerate(body, 1)]
@@ -64,6 +67,8 @@ class FakeApi:
     def post(self, url: str, json: Any = None, params: Any = None, **kwargs: Any) -> Response:
         path = url.removeprefix(BASE)
         body = copy.deepcopy(json)
+        if path in self.refuse:
+            raise ValidationError(400, detail={"html_template": ["Could not render."]})
         self.requests.append(("POST", path, body))
         rows = self.store.setdefault(path, [])
         row = {"id": f"new-{len(rows) + 1}", **(body or {})}
@@ -136,6 +141,7 @@ def template(template_id: str, name: str, kind: str, recipient: str, group: str)
         "attachments": [{"id": "att1", "attachment_file_name": "prospectus.pdf"}],
         "signature": "s1",
         "is_archived": False,
+        "is_system": kind == "ENQUIRY_STAFF",
         "is_base_render_needed": True,
         "is_single_email_per_recipient": False,
     }

@@ -155,8 +155,8 @@ TOOLS = {
         "Save email template",
         "Changes the subject, body or other details of an email template, or creates a new "
         "one. A name often has one version per recipient, and every version is changed "
-        "unless recipient names one. Built-in templates are sent by EnrolHQ when the "
-        "matching thing happens, so new wording reaches families from the next send. "
+        "unless recipient names one. New wording reaches families the next time the "
+        "template is sent, whether by EnrolHQ itself, by an automation or by staff. "
         "Attachments and per-template logos are kept as they are. Returns the differences "
         "as a preview and saves only when apply is true.",
     ),

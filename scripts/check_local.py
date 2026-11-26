@@ -324,7 +324,7 @@ async def check(run: Checker) -> None:
                 t["subject"],
                 t["body_html"],
                 t["signature"],
-                t["built_in"],
+                t["system"],
             )
             for t in saved
         ]

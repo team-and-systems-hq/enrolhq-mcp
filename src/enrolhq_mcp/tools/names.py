@@ -1,4 +1,5 @@
 import re
+import threading
 from collections.abc import Callable
 from functools import cached_property
 from typing import Any
@@ -9,6 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from ..api import App, choices, grade_label
 
 NUMBER = re.compile(r"-?\d+")
+GROUP_LOCK = threading.Lock()
 
 
 def same(left: Any, right: Any) -> bool:
@@ -36,9 +38,21 @@ def group_note(body: dict[str, Any]) -> dict[str, str]:
     return {} if name is None else {"new_group": name}
 
 
-def with_group(body: dict[str, Any], ensure: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
-    name = new_group(body)
-    return body if name is None else {**body, "group": ensure(name)["id"]}
+class GroupStep:
+    def __init__(self, body: dict[str, Any], ensure: Callable[[str], dict[str, Any]]) -> None:
+        self.name = new_group(body)
+        self.ensure = ensure
+        self.id: Any = None
+
+    def steps(self) -> list[Callable[[], Any]]:
+        return [] if self.name is None else [self.create]
+
+    def create(self) -> None:
+        with GROUP_LOCK:
+            self.id = self.ensure(str(self.name))["id"]
+
+    def fill(self, body: dict[str, Any]) -> dict[str, Any]:
+        return body if new_group(body) is None else {**body, "group": self.id}
 
 
 class Names:
@@ -58,10 +72,11 @@ class Names:
         }
 
     def status_id(self, label: str) -> int:
+        for status, own in self.statuses.items():
+            if label.strip() and same(label, own):
+                return status
         for row in self.status_rows:
-            if label.strip() and (
-                same(label, row.get("status_label")) or same(label, row.get("default_status_label"))
-            ):
+            if label.strip() and same(label, row.get("default_status_label")):
                 return row["application_status"]
         raise ToolError(
             f"No application status called {label!r}. Statuses: {choices(self.statuses.values())}."
@@ -78,8 +93,13 @@ class Names:
     def grade_id(self, wanted: str | int) -> int:
         text = str(wanted).strip()
         for row in self.grade_rows:
-            by_number = NUMBER.fullmatch(text) and row.get("entry_grade") == int(text)
-            if by_number or same(text, row.get("label")) or same(text, row.get("default_label")):
+            if NUMBER.fullmatch(text) and row.get("entry_grade") == int(text):
+                return row["entry_grade"]
+        for grade, own in self.grades.items():
+            if text and same(text, own):
+                return grade
+        for row in self.grade_rows:
+            if text and same(text, row.get("default_label")):
                 return row["entry_grade"]
         raise ToolError(
             f"No year level {wanted!r}. Year levels: {', '.join(self.grades.values())}."
