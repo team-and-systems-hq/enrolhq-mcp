@@ -57,7 +57,13 @@ def change(field: str, before: Any, after: Any) -> list[dict[str, Any]]:
     return [{"field": field, "from": shorten(before), "to": shorten(after)}]
 
 
-def record(app: App, tool: str, changes: list[dict[str, Any]], snapshot: Any) -> None:
+def record(
+    app: App,
+    tool: str,
+    changes: list[dict[str, Any]],
+    snapshot: Any,
+    partial: str | None = None,
+) -> None:
     stamp = datetime.now(UTC)
     directory = app.settings.data_dir
     snapshots = directory / "snapshots" / app.host
@@ -74,6 +80,8 @@ def record(app: App, tool: str, changes: list[dict[str, Any]], snapshot: Any) ->
         "changes": changes,
         "snapshot": name if snapshot is not None else None,
     }
+    if partial is not None:
+        entry["partial"] = partial
     with open(directory / "changes.jsonl", "a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
 
@@ -84,7 +92,7 @@ def finish(
     tool: str,
     changes: list[dict[str, Any]],
     apply: bool,
-    write: Callable[[], Any],
+    write: Callable[[], Any] | list[Callable[[], Any]],
     snapshot: Any = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -102,6 +110,21 @@ def finish(
         return {**result, "applied": False, "note": PREVIEW_NOTE}
     if not app.settings.allow_apply:
         raise ToolError(SAVING_OFF)
-    write()
+    steps = write if isinstance(write, list) else [write]
+    done = 0
+    try:
+        for step in steps:
+            step()
+            done += 1
+    except Exception as exc:
+        if done == 0:
+            raise
+        saved = f"{done} of {len(steps)} steps"
+        record(app, tool, changes, snapshot, partial=saved)
+        reason = getattr(exc, "detail", None) or exc
+        raise ToolError(
+            f"Only part of this change was saved: {saved} went through before the next one "
+            f"failed ({reason}). Read the area again to see what is saved now."
+        ) from exc
     record(app, tool, changes, snapshot)
     return {**result, "applied": True, "note": "Saved to EnrolHQ."}

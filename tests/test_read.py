@@ -14,6 +14,7 @@ def read(app: App, area: str, **options: object) -> dict:
         "form": None,
         "full": False,
         "event": None,
+        "name": None,
     }
     return get_setup(app, area, **{**arguments, **options})["settings"]
 
@@ -41,7 +42,9 @@ def test_school_context_uses_the_schools_own_words(app: App, locked_app: App) ->
 def test_reading_makes_no_writes(app: App, api: FakeApi) -> None:
     for area in ("school_details", "campus", "branding", "page_text", "year_levels"):
         read(app, area)
-    for area in ("fields", "event_settings", "events", "forms"):
+    for area in ("fields", "event_settings", "events", "forms", "email_templates"):
+        read(app, area)
+    for area in ("email_signatures", "email_merge_tags", "automations", "automation_events"):
         read(app, area)
 
     assert api.writes() == []
@@ -244,6 +247,18 @@ def test_form_is_summarised_unless_full(app: App) -> None:
 
     assert summary["title"] == "Media Consent"
     assert summary["latest_version_is_published"] is True
+    assert summary["settings"] == {
+        "title": "Media Consent",
+        "slug": "media-consent",
+        "active": False,
+        "private": False,
+        "only_statuses": ["Waiting Pool"],
+        "only_year_levels": [],
+        "only_entry_years": [2027],
+        "only_campuses": [],
+        "introduction_html": "",
+        "confirmation_html": "<p>Thanks.</p>",
+    }
     assert summary["steps"] == [
         {
             "title": "Consent",
@@ -259,3 +274,148 @@ def test_form_is_summarised_unless_full(app: App) -> None:
 def test_a_built_in_form_cannot_be_opened_for_editing(app: App) -> None:
     with pytest.raises(ToolError, match="'Enquiry' is a built-in form"):
         read(app, "form", form="Enquiry")
+
+
+def test_email_templates_are_listed_once_per_name(app: App) -> None:
+    listed = read(app, "email_templates")
+
+    assert listed["template_count"] == 4
+    assert listed["templates"][0] == {
+        "name": "Enquiry Parent",
+        "recipients": ["Primary Carer", "Secondary Carers"],
+        "group": "Enquiry",
+        "kind": "ENQUIRY_PARENT",
+        "subject": "{{ school.settings.name }} enquiry",
+    }
+    assert [row["name"] for row in listed["templates"]] == [
+        "Enquiry Parent",
+        "Enquiry Staff",
+        "Tour reminder",
+    ]
+
+
+def test_an_email_template_is_read_in_full_for_every_recipient(app: App) -> None:
+    versions = read(app, "email_template", name="enquiry parent")["templates"]
+
+    assert [version["recipient"] for version in versions] == ["Primary Carer", "Secondary Carers"]
+    assert versions[0] == {
+        "name": "Enquiry Parent",
+        "group": "Enquiry",
+        "subject": "{{ school.settings.name }} enquiry",
+        "body_html": "<div>Dear {{ profile.parents_salutation }},</div>",
+        "from_email": "",
+        "signature": "Registrar",
+        "staff_recipients": [],
+        "recipient": "Primary Carer",
+        "kind": "ENQUIRY_PARENT",
+        "system": False,
+        "is_archived": False,
+        "attachments": ["prospectus.pdf"],
+    }
+    assert read(app, "email_template", name="Enquiry Staff")["templates"][0]["system"] is True
+    assert read(app, "email_signatures") == {
+        "signatures": [{"name": "Registrar", "body_html": "<div>Sam Lee</div>"}]
+    }
+    with pytest.raises(ToolError, match="No email template called 'Welcome'"):
+        read(app, "email_template", name="Welcome")
+    with pytest.raises(ToolError, match="Name the email template"):
+        read(app, "email_template")
+
+
+def test_merge_tags_are_counted_until_a_kind_is_named(app: App) -> None:
+    assert read(app, "email_merge_tags")["kinds"] == {"PROFILE": 1, "SCHOOL": 1}
+    assert read(app, "email_merge_tags", section="school") == {
+        "kind": "SCHOOL",
+        "tags": [
+            {
+                "label": "School name",
+                "tag": "{{ school.settings.name }}",
+                "description": "As set in school details",
+            }
+        ],
+    }
+    with pytest.raises(ToolError, match="No merge tag kind 'student'. Kinds: PROFILE, SCHOOL"):
+        read(app, "email_merge_tags", section="student")
+
+
+def test_automations_are_read_in_the_schools_own_words(app: App) -> None:
+    listed = read(app, "automations")
+    one = read(app, "automation", name="tour reminder")
+
+    assert listed["automation_count"] == 1
+    assert listed["automations"][0]["email_templates"] == ["Tour reminder"]
+    assert "cancel_when" not in listed["automations"][0]
+    assert one == {
+        "name": "Tour reminder",
+        "active": True,
+        "group": "Reminders",
+        "when": [
+            {"event": "Event Booking Reminder (for Carer)", "event_kind": "Open Day"},
+            {
+                "event": "Event Booking Reminder (for Carer)",
+                "event_kind": None,
+                "missing_id": "gone",
+            },
+        ],
+        "cancel_when": [],
+        "delay_hours": 48,
+        "email_templates": ["Tour reminder"],
+        "set_status": None,
+        "only_statuses": ["Waiting Pool"],
+        "exclude_statuses": [],
+        "only_year_levels": ["Year 7"],
+        "only_entry_years": [2027],
+        "only_campuses": ["Senior Campus"],
+        "managed_in_enrolhq": {"sms_templates": 1},
+    }
+    with pytest.raises(ToolError, match="No automation called 'Welcome'"):
+        read(app, "automation", name="Welcome")
+
+
+def test_two_automations_with_one_name_are_not_guessed_between(app: App, api: FakeApi) -> None:
+    api.store["followups/"].append({**api.store["followups/"][0], "id": "a2"})
+
+    with pytest.raises(ToolError, match="2 automations are called 'Tour reminder'. Rename"):
+        read(app, "automation", name="Tour reminder")
+
+
+def test_form_wording_is_shown_per_campus_when_it_differs(app: App, api: FakeApi) -> None:
+    pages = api.store["forms/staff/f-custom/"]["campus_cms_settings"]
+    pages.append(
+        {
+            "id": "page2",
+            "campus": "c2",
+            "introductory_html": "<p>Juniors</p>",
+            "after_submit_settings": {"action": "REDIRECT_TO_PARENT_DASHBOARD"},
+        }
+    )
+
+    settings = read(app, "form", form="Media Consent")["settings"]
+
+    assert settings["introduction_html"] == {"Senior Campus": "", "Junior Campus": "<p>Juniors</p>"}
+    assert settings["confirmation_html"] == {"Senior Campus": "<p>Thanks.</p>", "Junior Campus": ""}
+
+
+def test_automation_events_say_what_each_one_needs(app: App) -> None:
+    listed = read(app, "automation_events")
+
+    assert listed["event_kinds"] == ["Open Day"]
+    assert listed["events"] == [
+        {"event": "Enquiry Form Submitted", "code": "ENQUIRY_FORM_SUBMITTED"},
+        {"event": "Expression of Interest Submitted/Paid", "code": "EOI_SUBMITTED"},
+        {
+            "event": "Event Booking Reminder (for Carer)",
+            "code": "EVENT_BOOKING_REMINDER",
+            "needs": "event_kind",
+            "fires_hours_before": 168,
+        },
+        {
+            "event": "Event Reminder (for Staff)",
+            "code": "EVENT_REMINDER",
+            "needs": "event_kind",
+            "about_staff": True,
+            "fires_hours_before": 168,
+        },
+        {"event": "Custom Form Submitted", "code": "CUSTOM_FORM_COMPLETED", "needs": "form"},
+        {"event": "Lead Submitted", "code": "LEAD_SUBMITTED", "needs": "detail_id"},
+    ]

@@ -6,7 +6,8 @@ IMAGE_SLOT_LIST = "; ".join(f"{slot}: {hint}" for slot, hint in IMAGE_SLOTS.item
 
 INSTRUCTIONS = """\
 These tools set up one EnrolHQ school: its details, branding, page wording, year levels, \
-form fields, events and custom forms. They do not read student or family records.
+form fields, events, custom forms, email templates and automations. They do not read \
+student or family records, and no tool sends an email itself.
 
 Start with enrolhq_get_school_context to see which school this is and whether saving is \
 enabled. Read an area with enrolhq_get_setup before changing it.
@@ -15,7 +16,11 @@ Every change tool previews first. It returns the differences and saves nothing u
 called again with apply=true. Show the person the preview before applying it.
 
 Use the school's own names for campuses, year levels, event kinds and forms. Custom forms \
-are saved as drafts; publishing is a separate step because it changes what parents see."""
+are saved as drafts; publishing is a separate step because it changes what parents see.
+
+An email template's wording reaches families the next time EnrolHQ sends it. Use only merge \
+tags that the email_merge_tags area lists. An automation that is on emails families by \
+itself, so create it off, show the person what it does, and turn it on only when they say so."""
 
 
 @dataclass(frozen=True)
@@ -38,7 +43,9 @@ TOOLS = {
         "matching update tool accepts. page_text takes an optional section, fields an "
         "optional block, campus an optional campus name, events an optional event name, "
         "and form needs the form's title. Long text is shortened unless a section or block "
-        "is named. Entry years are written as ranges, such as 2027-2030.",
+        "is named. Entry years are written as ranges, such as 2027-2030. email_template and "
+        "automation need a name, email_merge_tags takes a kind as its section, and "
+        "automation_events lists the events an automation can wait for.",
     ),
     "enrolhq_update_school_details": ToolText(
         "Update school details",
@@ -121,13 +128,52 @@ TOOLS = {
         "Replaces the steps and questions of an existing custom form with a new draft. "
         "Parents keep seeing the published version until the draft is published. The "
         "preview lists the questions that would be added and removed, and saving happens "
-        "only when apply is true. The form itself is created in EnrolHQ first.",
+        "only when apply is true. A form that does not exist yet is made with "
+        "enrolhq_create_form.",
+    ),
+    "enrolhq_create_form": ToolText(
+        "Create form",
+        "Creates a new custom form with its first draft of steps and questions. The form "
+        "starts inactive and unpublished, open to every student, so families cannot see it "
+        "until it is published. Payment on a form is set up in EnrolHQ. Returns a preview "
+        "and saves only when apply is true.",
+    ),
+    "enrolhq_update_form_settings": ToolText(
+        "Update form settings",
+        "Changes a custom form's title, web address, whether it is active or private, which "
+        "students it is shown to, and its introduction and confirmation wording. The steps "
+        "are left as they are. Returns the differences as a preview and saves only when "
+        "apply is true.",
     ),
     "enrolhq_publish_form": ToolText(
         "Publish form",
         "Publishes the latest draft of a custom form, which changes what parents see, and "
         "can make the form active. Returns what would change as a preview and publishes "
         "only when apply is true.",
+    ),
+    "enrolhq_save_email_template": ToolText(
+        "Save email template",
+        "Changes the subject, body or other details of an email template, or creates a new "
+        "one. A name often has one version per recipient, and every version is changed "
+        "unless recipient names one. New wording reaches families the next time the "
+        "template is sent, whether by EnrolHQ itself, by an automation or by staff. "
+        "Attachments and per-template logos are kept as they are. Returns the differences "
+        "as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_email_signature": ToolText(
+        "Save email signature",
+        "Creates an email signature, or changes the name or body of an existing one. A "
+        "signature is added to the end of each template that uses it. Returns the "
+        "differences as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_automation": ToolText(
+        "Save automation",
+        "Creates or changes an automation: when an event happens, after an optional delay, "
+        "EnrolHQ sends email templates, moves the student to a status, or both. Filters "
+        "limit which students it runs for. A new automation starts switched off. One that "
+        "is on emails families without anyone pressing send, from the next event onward. "
+        "SMS, custom category and identity lock actions are kept but managed in EnrolHQ. "
+        "Returns the differences as a preview and saves only when apply is true.",
     ),
 }
 
