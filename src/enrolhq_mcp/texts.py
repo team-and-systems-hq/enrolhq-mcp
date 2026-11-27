@@ -33,7 +33,7 @@ read that list to the person before applying.
 
 Custom scripts load on every page families see, the moment they are saved, and a mistake \
 can break those pages. Add only code the person gave you or asked for, show them the diff \
-and any new source it loads from, and prefer add or replace_text over rewriting it all."""
+and any new web address in it, and prefer add or replace_text over rewriting it all."""
 
 
 @dataclass(frozen=True)
@@ -294,9 +294,10 @@ TOOLS = {
         "scripts, loaded in the head of every page families see. It takes effect at once "
         "and is not checked by EnrolHQ, so a mistake can break those pages. add appends, "
         "replace_text with with_text changes or removes one exact piece, and html replaces "
-        "everything. The preview shows the changed lines and any new address the code "
-        "loads from, and an unclosed script or style tag is refused. The previous version "
-        "is kept in the change record. Returns a preview and saves only when apply is true.",
+        "everything. The preview shows the changed lines and any new web address written "
+        "in the code. Code that is not wrapped in a tag, or that leaves a script, style or "
+        "comment unclosed, is refused. The versions before and after are kept in the "
+        "change record. Returns a preview and saves only when apply is true.",
     ),
 }
 

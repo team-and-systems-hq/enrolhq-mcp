@@ -110,6 +110,38 @@ def test_uploads_that_cannot_be_made_are_refused(
     assert api.writes() == []
 
 
+def test_a_pair_must_be_one_font_and_both_must_parse(
+    app: App, api: FakeApi, tmp_path: Path
+) -> None:
+    other = TTFont(io.BytesIO(tiny_font()))
+    other["name"].setName("Bold", 2, 3, 1, 0x409)
+    other["name"].setName("Bold", 2, 1, 0, 0)
+    bold = io.BytesIO()
+    other.save(bold)
+    (tmp_path / "regular.woff").write_bytes(converted("x", tiny_font(), "woff"))
+    (tmp_path / "bold.woff2").write_bytes(converted("x", bold.getvalue(), "woff2"))
+    (tmp_path / "cut.woff2").write_bytes(converted("x", tiny_font(), "woff2")[:60])
+    regular = str(tmp_path / "regular.woff")
+
+    with pytest.raises(ToolError, match="are not the same font: one is Check Regular"):
+        upload_font(app, "Brand", [regular, str(tmp_path / "bold.woff2")], None, True)
+    with pytest.raises(ToolError, match="cut.woff2 could not be read as a font"):
+        upload_font(app, "Brand", [regular, str(tmp_path / "cut.woff2")], None, True)
+    assert api.writes() == []
+
+
+def test_a_file_that_is_too_big_is_refused_before_it_is_read(
+    app: App, api: FakeApi, tmp_path: Path
+) -> None:
+    big = tmp_path / "big.ttf"
+    with big.open("wb") as handle:
+        handle.truncate(5_000_001)
+
+    with pytest.raises(ToolError, match="big.ttf is 5000 KB"):
+        upload_font(app, "Brand", [str(big)], None, True)
+    assert api.writes() == []
+
+
 def test_uploading_needs_the_saving_switch(locked_app: App, api: FakeApi, ttf: str) -> None:
     with pytest.raises(ToolError, match="Saving is switched off"):
         upload_font(locked_app, "Brand Bold", [ttf], None, True)

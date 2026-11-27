@@ -182,7 +182,7 @@ Booking is the one place these tools touch a student. Three tools look up one st
 
 EnrolHQ stores every font as both WOFF and WOFF2. Give Claude one TTF, OTF, WOFF or WOFF2 file and it makes whichever is missing, adds the font to the library and, if asked, puts it in a font slot. Each weight or style is its own upload, a font cannot be removed with these tools, and the school needs a web licence for it.
 
-Custom scripts are one block of HTML, usually style rules and tracking scripts, loaded in the head of every page families see. EnrolHQ does not check it, and a change is live the moment it is saved, so a mistake can break those pages. Claude can add to the block, change or remove one exact piece, or replace all of it. The preview shows the changed lines and any new address the code loads from, an unclosed `<script>` or `<style>` is refused, and the version before each change is kept in the change record.
+Custom scripts are one block of HTML, usually style rules and tracking scripts, loaded in the head of every page families see. EnrolHQ does not check it, and a change is live the moment it is saved, so a mistake can break those pages. Claude can add to the block, change or remove one exact piece, or replace all of it. The preview shows the changed lines and any new web address written in the code, anything left unclosed (a `<script>`, a `<style>` or a comment) is refused, code that is not wrapped in a tag is refused, and the version before each change is kept in the change record.
 
 ## The change record
 

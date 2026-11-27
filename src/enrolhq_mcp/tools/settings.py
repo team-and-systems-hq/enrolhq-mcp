@@ -190,7 +190,7 @@ def update_branding(
             if match is None:
                 raise ToolError(
                     f"No font called {font!r} in the font library. Library: "
-                    f"{choices(names.values()) or 'empty'}. Fonts are uploaded in EnrolHQ."
+                    f"{choices(names.values()) or 'empty'}. Add one with enrolhq_upload_font."
                 )
             slots[slot] = match["id"]
         changes += change(

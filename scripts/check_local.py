@@ -763,8 +763,8 @@ async def check_custom_scripts(run: Checker) -> None:
     await run.change("enrolhq_save_custom_scripts", add=style)
     preview = await run.tool("enrolhq_save_custom_scripts", add=tag) or {}
     run.expect(
-        "the preview names the new source and shows the added line",
-        preview.get("new_sources") == ["www.googletagmanager.com"]
+        "the preview names the new address and shows the added line",
+        preview.get("new_addresses") == ["www.googletagmanager.com"]
         and f"+{tag}" in (preview.get("diff") or []),
         preview,
     )
@@ -774,7 +774,7 @@ async def check_custom_scripts(run: Checker) -> None:
     run.expect(
         "the style and the changed script are both saved",
         saved.get("html") == f"{style}\n{tag.replace('G-CHECK', 'G-CHECK2')}"
-        and saved.get("loads_from") == ["www.googletagmanager.com"],
+        and saved.get("addresses") == ["www.googletagmanager.com"],
         saved,
     )
     broken = await run.client.call_tool(

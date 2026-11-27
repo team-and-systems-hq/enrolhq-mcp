@@ -30,19 +30,25 @@ def read_font(location: str) -> tuple[str, str, bytes]:
     path = Path(location).expanduser()
     if not path.is_file():
         raise ToolError(f"No file at {location}.")
-    data = path.read_bytes()
+    try:
+        size = path.stat().st_size
+        if size > FONT_BYTES_LIMIT:
+            raise ToolError(
+                f"{path.name} is {size // 1000} KB. Keep fonts under {FONT_BYTES_LIMIT // 1000} KB."
+            )
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ToolError(f"{path.name} could not be read ({exc.strerror or exc}).") from exc
     kind = SIGNATURES.get(data[:4])
     if kind is None:
         raise ToolError(
             f"{path.name} is not a TTF, OTF, WOFF or WOFF2 font. A font collection (.ttc) "
             "has to be split into single fonts first."
         )
-    if len(data) > FONT_BYTES_LIMIT:
-        raise ToolError(
-            f"{path.name} is {len(data) // 1000} KB. Keep fonts under "
-            f"{FONT_BYTES_LIMIT // 1000} KB."
-        )
     return kind, path.name, data
+
+
+UNREADABLE = (TTLibError, ValueError, KeyError, AssertionError, OSError, EOFError)
 
 
 def converted(name: str, data: bytes, flavor: str) -> bytes:
@@ -51,9 +57,18 @@ def converted(name: str, data: bytes, flavor: str) -> bytes:
         font.flavor = flavor
         output = io.BytesIO()
         font.save(output)
-    except (TTLibError, ValueError, KeyError, AssertionError, OSError) as exc:
+    except UNREADABLE as exc:
         raise ToolError(f"{name} could not be read as a font ({exc}).") from exc
     return output.getvalue()
+
+
+def identity(name: str, data: bytes) -> tuple[str | None, str | None, int]:
+    try:
+        font = TTFont(io.BytesIO(data))
+        names = font["name"]
+        return names.getDebugName(1), names.getDebugName(2), len(font.getGlyphOrder())
+    except UNREADABLE as exc:
+        raise ToolError(f"{name} could not be read as a font ({exc}).") from exc
 
 
 def web_files(files: list[str]) -> dict[str, tuple[bytes, str]]:
@@ -64,6 +79,14 @@ def web_files(files: list[str]) -> dict[str, tuple[bytes, str]]:
     if len(given) == 2 and sorted(kinds) != ["woff", "woff2"]:
         raise ToolError("Two files must be the WOFF and the WOFF2 of the same font.")
     by_kind = {kind: (data, name) for kind, name, data in given}
+    if len(given) == 2:
+        first, second = (identity(name, data) for _, name, data in given)
+        if first != second:
+            raise ToolError(
+                f"{given[0][1]} and {given[1][1]} are not the same font: one is "
+                f"{first[0]} {first[1]} with {first[2]} glyphs, the other {second[0]} "
+                f"{second[1]} with {second[2]}."
+            )
     _, source_name, source = given[0]
     result = {}
     for flavor in WEB:
