@@ -71,6 +71,8 @@ def test_the_extension_holds_the_server_and_what_it_needs(
         "mcp>=2,<3",
         "enrolhq",
         "tzdata; sys_platform == 'win32'",
+        "fonttools>=4.69.1",
+        "brotli>=1.2.1",
     ]
     assert project["tool"]["uv"]["sources"] == {"enrolhq": {"path": f"vendor/{WHEEL}"}}
     assert project["tool"]["uv"]["constraint-dependencies"] == [

@@ -1,9 +1,14 @@
 import asyncio
+import io
 import json
 import sys
+import tempfile
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from mcp import Client
 
 from enrolhq_mcp.api import LOCAL_HOSTS, App
@@ -23,6 +28,7 @@ INTERVIEW_TYPE = "MCP Check Interview"
 SECTION = "MCP Check Section"
 STUDENT = "Mcp Student"
 INVITATION = "MCP Check Interview Invitation"
+FONT = "MCP Check Font"
 STEPS = [
     {
         "title": "Consent",
@@ -450,6 +456,8 @@ async def check(run: Checker) -> None:
     await check_interviews(run, campus, status)
     await check_review_sheet(run, campus)
     await check_bookings(run)
+    await check_custom_scripts(run)
+    await check_fonts(run)
 
 
 async def check_journey(run: Checker) -> None:
@@ -744,6 +752,83 @@ async def check_bookings(run: Checker) -> None:
         and [slot.get("start") for slot in after.get("open_times") or []]
         == ["09:00", "09:40", "10:20"],
         after,
+    )
+
+
+async def check_custom_scripts(run: Checker) -> None:
+    before = await run.read("custom_scripts")
+    run.expect("custom scripts start empty", before.get("html") == "", before)
+    style = "<style>\n/* MCP check */\n.btn { border-radius: 0; }\n</style>"
+    tag = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-CHECK"></script>'
+    await run.change("enrolhq_save_custom_scripts", add=style)
+    preview = await run.tool("enrolhq_save_custom_scripts", add=tag) or {}
+    run.expect(
+        "the preview names the new address and shows the added line",
+        preview.get("new_addresses") == ["www.googletagmanager.com"]
+        and f"+{tag}" in (preview.get("diff") or []),
+        preview,
+    )
+    await run.change("enrolhq_save_custom_scripts", add=tag)
+    await run.change("enrolhq_save_custom_scripts", replace_text="G-CHECK", with_text="G-CHECK2")
+    saved = await run.read("custom_scripts")
+    run.expect(
+        "the style and the changed script are both saved",
+        saved.get("html") == f"{style}\n{tag.replace('G-CHECK', 'G-CHECK2')}"
+        and saved.get("addresses") == ["www.googletagmanager.com"],
+        saved,
+    )
+    broken = await run.client.call_tool(
+        "enrolhq_save_custom_scripts", {"add": "<script>oops", "apply": True}
+    )
+    run.expect(
+        "an unclosed script is refused",
+        broken.is_error and "<script> unclosed" in broken.content[0].text,
+        broken.content[0].text,
+    )
+    await run.change("enrolhq_save_custom_scripts", html="")
+    cleared = await run.read("custom_scripts")
+    run.expect("custom scripts were cleared", cleared.get("html") == "", cleared)
+
+
+def tiny_font() -> bytes:
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder([".notdef", "A"])
+    builder.setupCharacterMap({65: "A"})
+    pen = TTGlyphPen(None)
+    pen.moveTo((0, 0))
+    pen.lineTo((500, 0))
+    pen.lineTo((250, 700))
+    pen.closePath()
+    builder.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "A": pen.glyph()})
+    builder.setupHorizontalMetrics({".notdef": (500, 0), "A": (500, 0)})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupNameTable({"familyName": "MCP Check", "styleName": "Regular"})
+    builder.setupOS2()
+    builder.setupPost()
+    output = io.BytesIO()
+    builder.save(output)
+    return output.getvalue()
+
+
+async def check_fonts(run: Checker) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "MCP-Check.ttf"
+        path.write_bytes(tiny_font())
+        await run.change("enrolhq_upload_font", name=FONT, files=[str(path)], use_for=["brand"])
+        again = await run.client.call_tool(
+            "enrolhq_upload_font", {"name": FONT, "files": [str(path)], "apply": True}
+        )
+    branding = await run.read("branding")
+    run.expect(
+        "the font is in the library and in the brand slot",
+        FONT in (branding.get("font_library") or [])
+        and (branding.get("fonts") or {}).get("brand") == FONT,
+        branding,
+    )
+    run.expect(
+        "a second font with the same name is refused",
+        again.is_error and "already in the library" in again.content[0].text,
+        again.content[0].text,
     )
 
 

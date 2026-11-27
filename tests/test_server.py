@@ -22,7 +22,7 @@ READ_TOOLS = {
 def test_every_tool_is_named_titled_and_labelled(server: MCPServer) -> None:
     tools = asyncio.run(server.list_tools())
 
-    assert len(tools) == 31
+    assert len(tools) == 33
     for tool in tools:
         assert re.fullmatch(r"enrolhq_[a-z_]{1,56}", tool.name)
         assert tool.title

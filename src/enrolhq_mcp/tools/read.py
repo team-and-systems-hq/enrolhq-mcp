@@ -8,6 +8,7 @@ from .interviews import interview_availability, interview_settings, interviewers
 from .journey import journey_stages
 from .names import Names, recipient_label, same
 from .review_sheet import interview_pdf, interview_questions
+from .scripts import custom_scripts
 
 Area = Literal[
     "school_details",
@@ -34,6 +35,7 @@ Area = Literal[
     "locations",
     "interview_questions",
     "interview_pdf",
+    "custom_scripts",
 ]
 
 FORMS = ("eoi", "enr", "enq", "evt")
@@ -592,6 +594,7 @@ def get_setup(
         "locations": lambda: locations(app),
         "interview_questions": lambda: interview_questions(app),
         "interview_pdf": lambda: interview_pdf(app),
+        "custom_scripts": lambda: custom_scripts(app),
     }
     return {"school": app.host, "area": area, "settings": readers[area]()}
 

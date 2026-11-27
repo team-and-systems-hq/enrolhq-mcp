@@ -12,15 +12,17 @@ from .tools import (
     campuses,
     emails,
     events,
+    fonts,
     forms,
     interviews,
     journey,
     read,
     review_sheet,
+    scripts,
     settings,
 )
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def build_server(app: App) -> MCPServer:
@@ -57,4 +59,6 @@ def build_server(app: App) -> MCPServer:
     interviews.register(add, app)
     review_sheet.register(add, app)
     bookings.register(add, app)
+    fonts.register(add, app)
+    scripts.register(add, app)
     return server

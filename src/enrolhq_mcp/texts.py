@@ -5,9 +5,9 @@ from enrolhq.resources.campuses import IMAGE_SLOTS
 IMAGE_SLOT_LIST = "; ".join(f"{slot}: {hint}" for slot, hint in IMAGE_SLOTS.items())
 
 INSTRUCTIONS = """\
-These tools set up one EnrolHQ school: its details, branding, page wording, year levels, \
-form fields, events, custom forms, email templates, automations, enrolment journey stages \
-and interviews. No tool sends an email itself. The only student records they touch are for \
+These tools set up one EnrolHQ school: its details, branding and fonts, page wording, \
+year levels, form fields, events, custom forms, email templates, automations, enrolment \
+journey stages, interviews and custom scripts. No tool sends an email itself. The only student records they touch are for \
 interviews: three tools look up one student by name to show, book or cancel that student's \
 interview.
 
@@ -29,7 +29,11 @@ interviewer, then availability. Availability is bookable by parents as soon as i
 
 Book or cancel an interview for one student at a time, and only when the person names the \
 student. The preview lists the automations the change starts, which may email the family: \
-read that list to the person before applying."""
+read that list to the person before applying.
+
+Custom scripts load on every page families see, the moment they are saved, and a mistake \
+can break those pages. Add only code the person gave you or asked for, show them the diff \
+and any new web address in it, and prefer add or replace_text over rewriting it all."""
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,8 @@ TOOLS = {
         "lists the application statuses in journey order. interview_settings, interviewers, "
         "locations and interview_availability cover interviews; interview_availability "
         "shows upcoming times and takes an interviewer's name. interview_questions and "
-        "interview_pdf cover the interview review sheet.",
+        "interview_pdf cover the interview review sheet. custom_scripts returns the HTML "
+        "loaded on every page families see.",
     ),
     "enrolhq_update_school_details": ToolText(
         "Update school details",
@@ -91,7 +96,8 @@ TOOLS = {
         "Update branding",
         "Sets the two brand colours, the header theme of each form type and which uploaded "
         "fonts the school uses. Colours are #RRGGBB and sit behind white text, so dark "
-        "colours read best. Fonts are chosen by name from the school's font library. "
+        "colours read best. Fonts are chosen by name from the school's font library; "
+        "enrolhq_upload_font adds one. "
         "Returns the differences as a preview and saves only when apply is true.",
     ),
     "enrolhq_update_page_text": ToolText(
@@ -273,6 +279,25 @@ TOOLS = {
         "interview and can be booked again. The cancellation counts as cancelled by staff "
         "and starts any automation the school has switched on for that event; the preview "
         "lists them. Returns a preview and saves only when apply is true.",
+    ),
+    "enrolhq_upload_font": ToolText(
+        "Upload font",
+        "Adds a font to the school's font library from a font file on this computer, and "
+        "can put it straight into font slots. EnrolHQ needs every font as both WOFF and "
+        "WOFF2, so a TTF, OTF, WOFF or WOFF2 file is converted into whichever is missing. "
+        "Each weight or style is its own upload. A font cannot be removed from the library "
+        "with these tools. Returns a preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_custom_scripts": ToolText(
+        "Save custom scripts",
+        "Changes the school's custom scripts: the HTML, usually style rules and tracking "
+        "scripts, loaded in the head of every page families see. It takes effect at once "
+        "and is not checked by EnrolHQ, so a mistake can break those pages. add appends, "
+        "replace_text with with_text changes or removes one exact piece, and html replaces "
+        "everything. The preview shows the changed lines and any new web address written "
+        "in the code. Code that is not wrapped in a tag, or that leaves a script, style or "
+        "comment unclosed, is refused. The versions before and after are kept in the "
+        "change record. Returns a preview and saves only when apply is true.",
     ),
 }
 
