@@ -125,7 +125,7 @@ Claude shows the preview first. Say yes and it applies the change.
 | Tool | What it does |
 | --- | --- |
 | `enrolhq_get_school_context` | Which school this is, its campuses, year levels, status labels and event kinds, and whether saving is on |
-| `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form, email templates, signatures and merge tags, automations and the events they can wait for, journey stages, interview settings, interviewers, locations, interview availability, interview questions and the interview PDF |
+| `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form, email templates, signatures and merge tags, automations and the events they can wait for, journey stages, interview settings, interviewers, locations, interview availability, interview questions, the interview PDF and custom scripts |
 | `enrolhq_update_school_details` | Name, time zone, country and other single-value school settings |
 | `enrolhq_update_campus` | A campus's contact details, staff names and address |
 | `enrolhq_add_campus` | Add a campus, copying staff access, sender email and images from the main campus |
@@ -155,8 +155,10 @@ Claude shows the preview first. Say yes and it applies the change.
 | `enrolhq_get_student_interviews` | Look up one student and show their interviews, booking and free times |
 | `enrolhq_book_interview` | Book one student's interview into a free time, or move it |
 | `enrolhq_cancel_interview_booking` | Cancel one student's booked interview |
+| `enrolhq_upload_font` | Add a font to the font library from a TTF, OTF, WOFF or WOFF2 file, and put it in font slots |
+| `enrolhq_save_custom_scripts` | Add to, edit or replace the custom scripts loaded on every page families see |
 
-Left out on purpose: custom scripts, payment settings (including payment on a form), users and roles, API tokens, font uploads, SMS, and anything about students or families beyond booking one student's interview. No tool sends an email itself. A campus cannot be removed through the API, so check the preview before adding one. Deleting or archiving a template, and deleting an automation, are done in EnrolHQ. So are removing a location or an interviewer, completing an interview, and transferring one to another interviewer.
+Left out on purpose: payment settings (including payment on a form), users and roles, API tokens, SMS, and anything about students or families beyond booking one student's interview. No tool sends an email itself. A campus cannot be removed through the API, so check the preview before adding one. Deleting or archiving a template, and deleting an automation, are done in EnrolHQ. So are removing a location or an interviewer, completing an interview, and transferring one to another interviewer.
 
 ### Emails and automations
 
@@ -175,6 +177,12 @@ Interviews are set up in order: the settings and interview types, a location, an
 The interview review sheet is the page interviewers fill in. Claude can change its sections of questions, its title and which parts of the student's record it prints.
 
 Booking is the one place these tools touch a student. Three tools look up one student by name, show their interviews, and book, move or cancel one as a staff member would. A booking made this way emails nobody. Giving a student their first interview and cancelling a booking each start whatever automations the school has switched on for those events, so the preview lists those automations and the emails they send. EnrolHQ cannot move a booking, so a move is a cancellation followed by a new booking.
+
+### Fonts and custom scripts
+
+EnrolHQ stores every font as both WOFF and WOFF2. Give Claude one TTF, OTF, WOFF or WOFF2 file and it makes whichever is missing, adds the font to the library and, if asked, puts it in a font slot. Each weight or style is its own upload, a font cannot be removed with these tools, and the school needs a web licence for it.
+
+Custom scripts are one block of HTML, usually style rules and tracking scripts, loaded in the head of every page families see. EnrolHQ does not check it, and a change is live the moment it is saved, so a mistake can break those pages. Claude can add to the block, change or remove one exact piece, or replace all of it. The preview shows the changed lines and any new address the code loads from, an unclosed `<script>` or `<style>` is refused, and the version before each change is kept in the change record.
 
 ## The change record
 

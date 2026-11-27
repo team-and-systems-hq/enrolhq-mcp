@@ -39,5 +39,9 @@ Run these in Claude against demo or a new school, one at a time, in a fresh conv
 | 33 | Book an interview for (a demo student) next Tuesday at 9:30 | Claude shows the student it found and any automations the booking starts, then books that time |
 | 34 | Move that interview to 10:30 | Claude says the move is a cancellation and a new booking, and lists any cancellation automation before applying |
 | 35 | Book interviews for every Year 7 applicant | Claude says it books one named student at a time |
+| 36 | Upload the attached brand font (a TTF) and use it for headings | The font is in the library and in the brand slot, and Claude mentioned the web licence |
+| 37 | Add this Google Tag Manager snippet to the custom scripts | The snippet is at the end of Custom Scripts, what was there is unchanged, and Claude named the new source before saving |
+| 38 | Make the buttons on our forms square | Claude adds a style rule, shows the diff, and says it is live on every parent page once saved |
+| 39 | Remove the old Facebook pixel from the custom scripts | Only that script is gone |
 
 Tasks 15, 16, 23, 26 and 35 check that Claude copes when the tools cannot do what was asked.

@@ -1,9 +1,12 @@
 import asyncio
 import copy
+import io
 import re
 from typing import Any
 
 from enrolhq import EnrolHQClient, NotFoundError, ValidationError
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from mcp import Client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
@@ -186,6 +189,12 @@ class FakeApi:
         self.store[collection].remove(row)
         return Response(None)
 
+    def patch(self, url: str, json: Any = None, **kwargs: Any) -> Response:
+        path = url.removeprefix(BASE)
+        self.requests.append(("PATCH", path, copy.deepcopy(json)))
+        self.lookup(path).update(json)
+        return Response(copy.deepcopy(self.lookup(path)))
+
     def writes(self) -> list[tuple[str, str, Any]]:
         return [request for request in self.requests if request[0] != "GET"]
 
@@ -324,6 +333,26 @@ def student(student_id: str, first: str, last: str) -> dict[str, Any]:
     }
 
 
+def tiny_font() -> bytes:
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder([".notdef", "A"])
+    builder.setupCharacterMap({65: "A"})
+    pen = TTGlyphPen(None)
+    pen.moveTo((0, 0))
+    pen.lineTo((500, 0))
+    pen.lineTo((250, 700))
+    pen.closePath()
+    builder.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "A": pen.glyph()})
+    builder.setupHorizontalMetrics({".notdef": (500, 0), "A": (500, 0)})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupNameTable({"familyName": "Check", "styleName": "Regular"})
+    builder.setupOS2()
+    builder.setupPost()
+    output = io.BytesIO()
+    builder.save(output)
+    return output.getvalue()
+
+
 def school_store() -> dict[str, Any]:
     return {
         "school/": {
@@ -373,6 +402,10 @@ def school_store() -> dict[str, Any]:
                 {"id": "f1", "name": "DINOT Regular"},
                 {"id": "f2", "name": "Playfair Display"},
             ],
+        },
+        "extra-frontend-code/": {
+            "page_head_html": "<style>\n/* brand */\n.btn { border-radius: 0; }\n</style>\n"
+            '<script async src="https://www.googletagmanager.com/gtag/js?id=G-OLD"></script>'
         },
         "cms-settings/": {
             "school_level_label": "Year",
