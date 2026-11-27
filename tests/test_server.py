@@ -11,13 +11,18 @@ from enrolhq_mcp.api import App
 from enrolhq_mcp.config import Settings
 from enrolhq_mcp.server import build_server
 
-READ_TOOLS = {"enrolhq_get_school_context", "enrolhq_get_setup", "enrolhq_get_form_guide"}
+READ_TOOLS = {
+    "enrolhq_get_school_context",
+    "enrolhq_get_setup",
+    "enrolhq_get_form_guide",
+    "enrolhq_get_student_interviews",
+}
 
 
 def test_every_tool_is_named_titled_and_labelled(server: MCPServer) -> None:
     tools = asyncio.run(server.list_tools())
 
-    assert len(tools) == 20
+    assert len(tools) == 31
     for tool in tools:
         assert re.fullmatch(r"enrolhq_[a-z_]{1,56}", tool.name)
         assert tool.title

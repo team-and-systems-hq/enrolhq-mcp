@@ -146,6 +146,40 @@ class Names:
     def events(self) -> dict[str, str]:
         return {code: label for code, label in self.event_codes.get("choices", [])}
 
+    @cached_property
+    def interview_settings(self) -> dict[str, Any]:
+        return self.client.interviews.get_settings()
+
+    @cached_property
+    def interview_types(self) -> dict[Any, str]:
+        rows = self.interview_settings.get("interview_types") or []
+        return {row.get("id"): row.get("name") for row in rows}
+
+    @cached_property
+    def location_rows(self) -> list[dict[str, Any]]:
+        return self.client.interviews.locations()
+
+    @cached_property
+    def locations(self) -> dict[Any, str]:
+        return {row.get("id"): row.get("name") for row in self.location_rows}
+
+    @cached_property
+    def interviewer_rows(self) -> list[dict[str, Any]]:
+        return self.client.interviews.interviewers()
+
+    @cached_property
+    def interviewers(self) -> dict[Any, str]:
+        return {row.get("id"): row.get("name") for row in self.interviewer_rows}
+
+    def interviewer(self, name: str) -> dict[str, Any] | None:
+        rows = [row for row in self.interviewer_rows if same(name, row.get("name"))]
+        if len(rows) > 1:
+            raise ToolError(
+                f"{len(rows)} interviewers are called {name!r}. Rename them in EnrolHQ so "
+                "each name is used once, then try again."
+            )
+        return rows[0] if rows else None
+
     def id_for(self, lookup: dict[Any, str], name: str, what: str) -> Any:
         for key, label in lookup.items():
             if same(name, label):

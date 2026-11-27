@@ -5,8 +5,11 @@ from urllib.parse import urlparse
 from schoolcms.accounts.factories import StaffFactory
 from schoolcms.custom_form.factories import CustomFormFactory
 from schoolcms.dictionary.factories import CountryFactory
+from schoolcms.interview.models import InterviewPDFSettings
+from schoolcms.interview.questions.services import create_initial_interview_questions
 from schoolcms.mails.models import EmailTemplateTag
 from schoolcms.mails.services import create_initial_templates
+from schoolcms.students.factories import StudentProfileFactory
 from schoolcms.token.services import create_refresh_token
 
 PROJECT = os.environ["ENROLHQ_MCP_DIR"]
@@ -19,6 +22,9 @@ def test_enrolhq_mcp_tools_against_the_real_api(live_server, school, siblings_st
     _, api_token = create_refresh_token(user, permanent=True)
     CustomFormFactory.create(school=school, title="MCP Check Form", is_active=False)
     create_initial_templates(school)
+    InterviewPDFSettings.objects.get_or_create(interview_settings=school.interview_settings)
+    create_initial_interview_questions(school)
+    StudentProfileFactory.create(school=school, first_name="Mcp", last_name="Student")
     EmailTemplateTag.objects.create(
         kind="PROFILE",
         label="First name",

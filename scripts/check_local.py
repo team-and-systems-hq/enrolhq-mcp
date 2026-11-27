@@ -16,6 +16,13 @@ EVENT = "MCP Check Tour"
 TEMPLATE = "MCP Check Follow-up"
 SIGNATURE = "MCP Check Registrar"
 AUTOMATION = "MCP Check Automation"
+STAGE = "MCP Check Stage"
+ROOM = "MCP Check Room"
+INTERVIEWER = "MCP Check Interviewer"
+INTERVIEW_TYPE = "MCP Check Interview"
+SECTION = "MCP Check Section"
+STUDENT = "Mcp Student"
+INVITATION = "MCP Check Interview Invitation"
 STEPS = [
     {
         "title": "Consent",
@@ -438,6 +445,305 @@ async def check(run: Checker) -> None:
         "the automation is in the list",
         AUTOMATION in [row.get("name") for row in listed_automations],
         listed_automations,
+    )
+    await check_journey(run)
+    await check_interviews(run, campus, status)
+    await check_review_sheet(run, campus)
+    await check_bookings(run)
+
+
+async def check_journey(run: Checker) -> None:
+    stages = (await run.read("journey_stages")).get("stages") or []
+    run.expect("the journey stages are listed", len(stages) > 20, stages)
+    spare = next(
+        (row for row in stages if row.get("can_switch_off") and not row.get("enabled")),
+        stages[-1],
+    )
+    await run.change(
+        "enrolhq_update_journey_stages",
+        stages=[
+            {
+                "stage": spare["stage"],
+                "new_name": STAGE,
+                "enabled": True,
+                "shown_to_parents": True,
+            }
+        ],
+    )
+    stages = (await run.read("journey_stages")).get("stages") or []
+    saved = next((row for row in stages if row.get("stage") == STAGE), {})
+    run.expect(
+        "the stage was renamed, switched on and shown to parents",
+        saved.get("enrolhq_name") == spare["enrolhq_name"]
+        and saved.get("enabled") is True
+        and saved.get("shown_to_parents") is True,
+        stages,
+    )
+    names = [row["stage"] for row in stages]
+    await run.change("enrolhq_update_journey_stages", order=[names[-1], names[0]])
+    reordered = [row["stage"] for row in (await run.read("journey_stages")).get("stages") or []]
+    run.expect(
+        "the first and last stages swapped and the rest stayed put",
+        reordered == [names[-1], *names[1:-1], names[0]],
+        reordered,
+    )
+    context = await run.tool("enrolhq_get_school_context") or {}
+    run.expect(
+        "the renamed stage is an application status",
+        STAGE in (context.get("application_statuses") or []),
+        context,
+    )
+
+
+async def check_interviews(run: Checker, campus: str, status: str) -> None:
+    before = await run.read("interview_settings")
+    kinds = [row["name"] for row in before.get("interview_types") or []]
+    run.expect("the interview settings are read", bool(kinds), before)
+    await run.change(
+        "enrolhq_update_interview_settings",
+        interview_minutes=40,
+        parent_minutes=35,
+        book_from_days_before=90,
+        booking_statuses=[status],
+        parent_reminder_hours=24,
+        interview_types=[*kinds, INTERVIEW_TYPE],
+    )
+    settings = await run.read("interview_settings")
+    run.expect(
+        "the interview settings were changed, keeping the rest",
+        settings.get("interview_minutes") == 40
+        and settings.get("parent_minutes") == 35
+        and settings.get("book_from_days_before") == 90
+        and settings.get("booking_statuses") == [status]
+        and settings.get("parent_reminder_hours") == 24
+        and settings.get("staff_reminder_hours") == before.get("staff_reminder_hours")
+        and sorted(row["name"] for row in settings.get("interview_types") or [])
+        == sorted([*kinds, INTERVIEW_TYPE]),
+        settings,
+    )
+    await run.change("enrolhq_update_interview_settings", book_from_days_before="no limit")
+    settings = await run.read("interview_settings")
+    run.expect(
+        "the booking window was opened again",
+        settings.get("book_from_days_before") is None,
+        settings,
+    )
+    await run.change(
+        "enrolhq_save_location", name=ROOM, campus=campus, directions="Level 1, Admin Building"
+    )
+    await run.change("enrolhq_save_location", name=ROOM, directions="Level 2, Admin Building")
+    rooms = (await run.read("locations")).get("locations") or []
+    run.expect(
+        "the location was added and changed",
+        {
+            "name": ROOM,
+            "campus": campus,
+            "directions": "Level 2, Admin Building",
+            "has_image": False,
+        }
+        in rooms,
+        rooms,
+    )
+    await run.change(
+        "enrolhq_save_interviewer",
+        name=INTERVIEWER,
+        email="mcp.check@example.edu.au",
+        default_location=ROOM,
+    )
+    await run.change("enrolhq_save_interviewer", name=INTERVIEWER, hide_name_from_parents=True)
+    people = (await run.read("interviewers")).get("interviewers") or []
+    run.expect(
+        "the interviewer was added and changed",
+        {
+            "name": INTERVIEWER,
+            "email": "mcp.check@example.edu.au",
+            "default_location": ROOM,
+            "hide_name_from_parents": True,
+            "parents_can_book": True,
+        }
+        in people,
+        people,
+    )
+    await run.change(
+        "enrolhq_add_interview_availability",
+        interviewer=INTERVIEWER,
+        dates=["2031-03-03", "2031-03-10"],
+        start_time="09:00",
+        end_time="11:00",
+        interview_types=[INTERVIEW_TYPE],
+        meeting_instructions_html="<div>Please arrive ten minutes early.</div>",
+    )
+    blocks = (await run.read("interview_availability", name=INTERVIEWER)).get("availability") or []
+    run.expect(
+        "two blocks were added with the school's interview length",
+        [(row.get("date"), row.get("start"), row.get("end")) for row in blocks]
+        == [("2031-03-03", "09:00", "11:00"), ("2031-03-10", "09:00", "11:00")]
+        and all(
+            row.get("location") == ROOM
+            and row.get("interview_types") == [INTERVIEW_TYPE]
+            and row.get("interview_minutes") == 40
+            and row.get("parent_minutes") == 35
+            and row.get("has_bookings") is False
+            for row in blocks
+        ),
+        blocks,
+    )
+    overlap = await run.client.call_tool(
+        "enrolhq_add_interview_availability",
+        {
+            "interviewer": INTERVIEWER,
+            "dates": ["2031-03-10"],
+            "start_time": "10:30",
+            "end_time": "12:30",
+            "interview_types": [INTERVIEW_TYPE],
+            "apply": True,
+        },
+    )
+    run.expect(
+        "an overlapping block is refused",
+        overlap.is_error and "overlaps" in overlap.content[0].text,
+        overlap.content[0].text,
+    )
+    settings = await run.read("interview_settings")
+    used = next(
+        (row for row in settings.get("interview_types") or [] if row["name"] == INTERVIEW_TYPE), {}
+    )
+    run.expect("the interview type is now in use", used.get("in_use") is True, settings)
+    await run.change(
+        "enrolhq_remove_interview_availability", interviewer=INTERVIEWER, dates=["2031-03-10"]
+    )
+    blocks = (await run.read("interview_availability", name=INTERVIEWER)).get("availability") or []
+    run.expect(
+        "one block was removed",
+        [row.get("date") for row in blocks] == ["2031-03-03"],
+        blocks,
+    )
+
+
+async def check_review_sheet(run: Checker, campus: str) -> None:
+    before = (await run.read("interview_questions")).get("sections") or []
+    run.expect("the question sections are listed", bool(before), before)
+    await run.change(
+        "enrolhq_save_interview_questions",
+        section=SECTION,
+        questions=[
+            {"question": "Why this school?"},
+            {"question": "Interests", "lines": 2, "underline": False},
+        ],
+        only_campuses=[campus],
+    )
+    await run.change(
+        "enrolhq_save_interview_questions",
+        section=SECTION,
+        new_name=f"{SECTION} 2",
+        position=1,
+        questions=[{"question": "Interests"}],
+    )
+    sections = (await run.read("interview_questions")).get("sections") or []
+    run.expect(
+        "the section was added, renamed, moved first and its questions replaced",
+        sections[:1]
+        == [
+            {
+                "section": f"{SECTION} 2",
+                "questions": [{"question": "Interests", "lines": 4, "underline": True}],
+                "only_year_levels": [],
+                "only_campuses": [campus],
+            }
+        ]
+        and len(sections) == len(before) + 1,
+        sections,
+    )
+    await run.change("enrolhq_save_interview_questions", section=f"{SECTION} 2", remove=True)
+    sections = (await run.read("interview_questions")).get("sections") or []
+    run.expect("the section was removed", sections == before, sections)
+    pdf = await run.read("interview_pdf")
+    run.expect("the PDF parts are listed", "medical_data" in (pdf.get("show") or {}), pdf)
+    await run.change(
+        "enrolhq_update_interview_pdf",
+        title="MCP Check Review",
+        show={"medical_data": False, "uploaded_documents": True},
+    )
+    changed = await run.read("interview_pdf")
+    run.expect(
+        "the PDF title and parts changed and the rest stayed",
+        changed.get("title") == "MCP Check Review"
+        and changed.get("show")
+        == {**pdf["show"], "medical_data": False, "uploaded_documents": True},
+        changed,
+    )
+
+
+async def booked(run: Checker) -> dict[str, Any]:
+    result = await run.tool("enrolhq_get_student_interviews", student=STUDENT) or {}
+    return (result.get("interviews") or [{}])[0]
+
+
+async def check_bookings(run: Checker) -> None:
+    start = await run.tool("enrolhq_get_student_interviews", student=STUDENT) or {}
+    run.expect(
+        "the student is found and has no interview",
+        (start.get("student") or {}).get("name") == STUDENT and start.get("interviews") == [],
+        start,
+    )
+    settings = await run.read("interview_settings")
+    kind = next(
+        row["id"] for row in settings.get("interview_types") or [] if row["name"] == INTERVIEW_TYPE
+    )
+    await run.change(
+        "enrolhq_save_automation",
+        name=INVITATION,
+        when=[{"event": "Interview Assigned", "detail_id": kind}],
+        email_templates=[TEMPLATE],
+        active=True,
+    )
+    booking = {"student": STUDENT, "date": "2031-03-03", "interview_type": INTERVIEW_TYPE}
+    preview = await run.tool("enrolhq_book_interview", **booking, start_time="09:40") or {}
+    run.expect(
+        "the preview names the automation that assigning an interview starts",
+        [row.get("automation") for row in preview.get("automations_this_starts") or []]
+        == [INVITATION]
+        and preview["automations_this_starts"][0].get("email_templates") == [TEMPLATE],
+        preview,
+    )
+    await run.change("enrolhq_book_interview", **booking, start_time="09:40")
+    run.expect(
+        "the student was given an interview and booked",
+        (await booked(run)).get("booking")
+        == {
+            "date": "2031-03-03",
+            "start": "09:40",
+            "end": "10:15",
+            "interviewer": INTERVIEWER,
+            "location": ROOM,
+        },
+        await booked(run),
+    )
+    taken = await run.client.call_tool(
+        "enrolhq_remove_interview_availability",
+        {"interviewer": INTERVIEWER, "dates": ["2031-03-03"], "apply": True},
+    )
+    run.expect(
+        "availability with a booking cannot be removed",
+        taken.is_error and "interviews booked" in taken.content[0].text,
+        taken.content[0].text,
+    )
+    await run.change("enrolhq_book_interview", **booking, start_time="10:20")
+    run.expect(
+        "the booking was moved",
+        ((await booked(run)).get("booking") or {}).get("start") == "10:20",
+        await booked(run),
+    )
+    again = await run.tool("enrolhq_book_interview", **booking, start_time="10:20") or {}
+    run.expect("booking the same time again changes nothing", again.get("change_count") == 0, again)
+    await run.change("enrolhq_cancel_interview_booking", student=STUDENT)
+    after = await booked(run)
+    run.expect(
+        "the booking was cancelled and every time is free again",
+        after.get("booking") is None
+        and [slot.get("start") for slot in after.get("open_times") or []]
+        == ["09:00", "09:40", "10:20"],
+        after,
     )
 
 

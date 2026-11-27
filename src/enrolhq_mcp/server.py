@@ -6,9 +6,21 @@ from mcp.types import ToolAnnotations
 
 from .api import App, translate_errors
 from .texts import INSTRUCTIONS, TOOLS
-from .tools import automations, campuses, emails, events, forms, read, settings
+from .tools import (
+    automations,
+    bookings,
+    campuses,
+    emails,
+    events,
+    forms,
+    interviews,
+    journey,
+    read,
+    review_sheet,
+    settings,
+)
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def build_server(app: App) -> MCPServer:
@@ -41,4 +53,8 @@ def build_server(app: App) -> MCPServer:
     forms.register(add, app)
     emails.register(add, app)
     automations.register(add, app)
+    journey.register(add, app)
+    interviews.register(add, app)
+    review_sheet.register(add, app)
+    bookings.register(add, app)
     return server
