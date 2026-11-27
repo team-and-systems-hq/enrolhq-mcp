@@ -782,7 +782,7 @@ async def check_custom_scripts(run: Checker) -> None:
     )
     run.expect(
         "an unclosed script is refused",
-        broken.is_error and "</script>" in broken.content[0].text,
+        broken.is_error and "<script> unclosed" in broken.content[0].text,
         broken.content[0].text,
     )
     await run.change("enrolhq_save_custom_scripts", html="")
