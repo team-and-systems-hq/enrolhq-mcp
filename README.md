@@ -2,7 +2,7 @@
 
 A local MCP server that lets Claude set up an EnrolHQ school: school details, branding, page wording, year levels, form fields, events, custom forms, email templates and automations. It is phase 0 of the EnrolHQ MCP plan, built for the EnrolHQ team to onboard new schools faster.
 
-It runs on your own computer, inside the Claude desktop app or Claude Code, and talks to one school through that school's API token. It does not read student or family records.
+It runs on your own computer, inside the Claude desktop app or Claude Code, and talks to one school through that school's API token. The only student records it touches are for interviews: it can look up one student by name to show, book or cancel that student's interview.
 
 ## Use it only on demo and new schools
 
@@ -60,7 +60,7 @@ uv run python scripts/build_mcpb.py
 
 It lands in `dist/`. The build puts `enrolhq-python`, at the commit in `uv.lock`, inside the file as a wheel, and pins every other package to the version in `uv.lock`. So nobody installing it needs git, and they get the versions the tests ran on.
 
-Give it to the team, as an Owner of a Team or Enterprise organisation: Organization settings, Connectors, Desktop, Add custom extension, then Add to team. To ship a change, raise `version` in `pyproject.toml`, build again and use Upload new version. Without an organisation, send the file: double-clicking it opens the install screen.
+Give it to the team, as an Owner of a Team or Enterprise organisation: Organization settings, Connectors, Desktop, Add custom extension, then Add to team. To ship a change, raise `version` in `pyproject.toml`, build again and use Upload new version. Without an organisation, send the file: double-clicking it opens the install screen. If nothing opens, drag the file onto the Claude window, or turn on Help, Troubleshooting, Enable Developer Mode and use Developer, Extensions, Install Extension. That Extensions menu is missing when the organisation has desktop extensions switched off.
 
 Each person installs it from their extensions list and fills in three settings:
 
@@ -125,7 +125,7 @@ Claude shows the preview first. Say yes and it applies the change.
 | Tool | What it does |
 | --- | --- |
 | `enrolhq_get_school_context` | Which school this is, its campuses, year levels, status labels and event kinds, and whether saving is on |
-| `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form, email templates, signatures and merge tags, automations and the events they can wait for |
+| `enrolhq_get_setup` | Read one area: school details, campus, branding, page text, year levels, fields, event settings, events, forms or one form, email templates, signatures and merge tags, automations and the events they can wait for, journey stages, interview settings, interviewers, locations, interview availability, interview questions and the interview PDF |
 | `enrolhq_update_school_details` | Name, time zone, country and other single-value school settings |
 | `enrolhq_update_campus` | A campus's contact details, staff names and address |
 | `enrolhq_add_campus` | Add a campus, copying staff access, sender email and images from the main campus |
@@ -144,8 +144,19 @@ Claude shows the preview first. Say yes and it applies the change.
 | `enrolhq_save_email_template` | Change an email template's subject, body, sender or signature, or create a new template |
 | `enrolhq_save_email_signature` | Create or change an email signature |
 | `enrolhq_save_automation` | Create or change an automation: the events that start it, the delay, the emails it sends, the status it sets and who it runs for |
+| `enrolhq_update_journey_stages` | Rename enrolment journey stages, switch them on or off, show them to parents and reorder them |
+| `enrolhq_update_interview_settings` | Interview length, when parents can book or cancel, reminder hours and interview types |
+| `enrolhq_save_location` | Add or change a location interviews are held in |
+| `enrolhq_save_interviewer` | Add or change an interviewer |
+| `enrolhq_add_interview_availability` | Add the times an interviewer can interview, one block per date |
+| `enrolhq_remove_interview_availability` | Remove an interviewer's availability on dates with no bookings |
+| `enrolhq_save_interview_questions` | Add, change, reorder or remove a section of questions on the interview review sheet |
+| `enrolhq_update_interview_pdf` | The review sheet's title and which parts of the student's record it prints |
+| `enrolhq_get_student_interviews` | Look up one student and show their interviews, booking and free times |
+| `enrolhq_book_interview` | Book one student's interview into a free time, or move it |
+| `enrolhq_cancel_interview_booking` | Cancel one student's booked interview |
 
-Left out on purpose: custom scripts, payment settings (including payment on a form), users and roles, API tokens, font uploads, SMS, and anything about students or families. No tool sends an email. A campus cannot be removed through the API, so check the preview before adding one. Deleting or archiving a template, and deleting an automation, are done in EnrolHQ.
+Left out on purpose: custom scripts, payment settings (including payment on a form), users and roles, API tokens, font uploads, SMS, and anything about students or families beyond booking one student's interview. No tool sends an email itself. A campus cannot be removed through the API, so check the preview before adding one. Deleting or archiving a template, and deleting an automation, are done in EnrolHQ. So are removing a location or an interviewer, completing an interview, and transferring one to another interviewer.
 
 ### Emails and automations
 
@@ -154,6 +165,16 @@ An email template is a Django template. Claude reads the school's merge tags fro
 A few system templates, such as sign-in codes and receipts, are sent by EnrolHQ itself. Every other template, including the enquiry confirmation, goes out when an automation or a staff member sends it. Either way, new wording reaches families from the next send.
 
 An automation that is switched on emails families by itself each time its event happens. A new automation starts switched off, the preview says when a change would leave one sending email, and switching one on only affects events from then on. Keep this to demo and new schools like the rest of the tool.
+
+### Journey stages and interviews
+
+The enrolment journey stages are the school's application statuses, in order. Claude can rename a stage, switch on or off the ones EnrolHQ allows, tick which ones parents see as steps of their journey, and reorder them. Automations, emails and form audiences refer to a stage by its number, so a rename does not break them. Check that no students are in a stage before switching it off.
+
+Interviews are set up in order: the settings and interview types, a location, an interviewer, then availability. Availability is one block per date for one interviewer, which EnrolHQ cuts into slots of the interview length. For a repeating pattern Claude lists every date. Parents who are allowed to book can pick the times as soon as they are saved, so on a school with families this is live straight away. A block cannot be moved, only removed and added again, and a block with a booked interview cannot be removed here.
+
+The interview review sheet is the page interviewers fill in. Claude can change its sections of questions, its title and which parts of the student's record it prints.
+
+Booking is the one place these tools touch a student. Three tools look up one student by name, show their interviews, and book, move or cancel one as a staff member would. A booking made this way emails nobody. Giving a student their first interview and cancelling a booking each start whatever automations the school has switched on for those events, so the preview lists those automations and the emails they send. EnrolHQ cannot move a booking, so a move is a cancellation followed by a new booking.
 
 ## The change record
 

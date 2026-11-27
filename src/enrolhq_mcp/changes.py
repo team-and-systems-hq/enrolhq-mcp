@@ -2,9 +2,10 @@ import json
 import os
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
 
 from .api import App
 
@@ -12,6 +13,12 @@ MISSING = object()
 TEXT_LIMIT = 200
 JSON_LIMIT = 300
 CHANGE_LIMIT = 60
+EMPTY = (None, [], "")
+
+APPLY = Annotated[
+    bool,
+    Field(description="False returns a preview and saves nothing. True saves the change."),
+]
 
 PREVIEW_NOTE = "Preview only. Nothing was saved. Call again with apply=true to save."
 UNCHANGED_NOTE = "Nothing to change: EnrolHQ already has these values."
@@ -55,6 +62,14 @@ def change(field: str, before: Any, after: Any) -> list[dict[str, Any]]:
     if before == after:
         return []
     return [{"field": field, "from": shorten(before), "to": shorten(after)}]
+
+
+def created(view: dict[str, Any]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for key, value in view.items():
+        if value not in EMPTY:
+            rows += change(key, None, value)
+    return rows
 
 
 def record(

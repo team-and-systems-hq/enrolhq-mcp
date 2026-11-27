@@ -6,8 +6,10 @@ IMAGE_SLOT_LIST = "; ".join(f"{slot}: {hint}" for slot, hint in IMAGE_SLOTS.item
 
 INSTRUCTIONS = """\
 These tools set up one EnrolHQ school: its details, branding, page wording, year levels, \
-form fields, events, custom forms, email templates and automations. They do not read \
-student or family records, and no tool sends an email itself.
+form fields, events, custom forms, email templates, automations, enrolment journey stages \
+and interviews. No tool sends an email itself. The only student records they touch are for \
+interviews: three tools look up one student by name to show, book or cancel that student's \
+interview.
 
 Start with enrolhq_get_school_context to see which school this is and whether saving is \
 enabled. Read an area with enrolhq_get_setup before changing it.
@@ -20,7 +22,14 @@ are saved as drafts; publishing is a separate step because it changes what paren
 
 An email template's wording reaches families the next time EnrolHQ sends it. Use only merge \
 tags that the email_merge_tags area lists. An automation that is on emails families by \
-itself, so create it off, show the person what it does, and turn it on only when they say so."""
+itself, so create it off, show the person what it does, and turn it on only when they say so.
+
+Interviews are set up in order: the settings and interview types, a location, an \
+interviewer, then availability. Availability is bookable by parents as soon as it is saved.
+
+Book or cancel an interview for one student at a time, and only when the person names the \
+student. The preview lists the automations the change starts, which may email the family: \
+read that list to the person before applying."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +54,11 @@ TOOLS = {
         "and form needs the form's title. Long text is shortened unless a section or block "
         "is named. Entry years are written as ranges, such as 2027-2030. email_template and "
         "automation need a name, email_merge_tags takes a kind as its section, and "
-        "automation_events lists the events an automation can wait for.",
+        "automation_events lists the events an automation can wait for. journey_stages "
+        "lists the application statuses in journey order. interview_settings, interviewers, "
+        "locations and interview_availability cover interviews; interview_availability "
+        "shows upcoming times and takes an interviewer's name. interview_questions and "
+        "interview_pdf cover the interview review sheet.",
     ),
     "enrolhq_update_school_details": ToolText(
         "Update school details",
@@ -174,6 +187,92 @@ TOOLS = {
         "is on emails families without anyone pressing send, from the next event onward. "
         "SMS, custom category and identity lock actions are kept but managed in EnrolHQ. "
         "Returns the differences as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_update_journey_stages": ToolText(
+        "Update journey stages",
+        "Changes the enrolment journey stages, which are the school's application statuses: "
+        "a stage's name, whether it is switched on, whether parents see it as a step of "
+        "their journey, and the order of the stages. Staff and parents see the new names "
+        "and order straight away. Automations, emails and forms follow a stage through a "
+        "rename. Some stages cannot be switched off. Before switching one off, check in "
+        "EnrolHQ that no students are in it. Returns the differences as a preview and saves "
+        "only when apply is true.",
+    ),
+    "enrolhq_update_interview_settings": ToolText(
+        "Update interview settings",
+        "Changes how interviews work for the school: the length of a slot, whether and in "
+        "which stages parents book or cancel their own interview, how far ahead booking "
+        "opens and closes, how many times a parent is offered, the reminder hours and the "
+        "interview types. Slot lengths apply to availability added from now on. rename_types "
+        "is applied first, so interview_types uses the new names. Returns the differences "
+        "as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_location": ToolText(
+        "Save location",
+        "Adds a location, such as a room or office, that interviews are held in, or changes "
+        "an existing one's name, campus or directions. A location cannot be removed with "
+        "these tools, so check the name in the preview. Returns the differences as a "
+        "preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_interviewer": ToolText(
+        "Save interviewer",
+        "Adds a staff member who interviews families, or changes an existing interviewer's "
+        "email, usual location and whether parents see their name or can book them. An "
+        "interviewer cannot be removed with these tools. Returns the differences as a "
+        "preview and saves only when apply is true.",
+    ),
+    "enrolhq_add_interview_availability": ToolText(
+        "Add interview availability",
+        "Adds times when an interviewer can interview: one block per date, from start_time "
+        "to end_time in the school's time zone, cut into slots of the interview length. "
+        "For a repeating pattern, list every date. Parents who are allowed to book can pick "
+        "these times as soon as they are saved. A block cannot be moved afterwards, only "
+        "removed and added again. Refuses a block that overlaps one the interviewer already "
+        "has. Returns a preview and saves only when apply is true.",
+    ),
+    "enrolhq_remove_interview_availability": ToolText(
+        "Remove interview availability",
+        "Removes an interviewer's availability on the dates given. Refuses when any of "
+        "those times has an interview booked, and removes nothing in that case. Returns a "
+        "preview and saves only when apply is true.",
+    ),
+    "enrolhq_save_interview_questions": ToolText(
+        "Save interview questions",
+        "Adds a section of questions to the interview review sheet that interviewers fill "
+        "in, or changes an existing section: its name, its questions, its place among the "
+        "sections and which year levels or campuses it is printed for. questions replaces "
+        "the section's whole list. remove deletes a section. Returns the differences as a "
+        "preview and saves only when apply is true.",
+    ),
+    "enrolhq_update_interview_pdf": ToolText(
+        "Update interview PDF",
+        "Changes the interview review sheet: its title and which parts of the student's "
+        "record it prints, such as medical data, custody details or uploaded documents. "
+        "Returns the differences as a preview and saves only when apply is true.",
+    ),
+    "enrolhq_get_student_interviews": ToolText(
+        "Student's interviews",
+        "Looks up one student by name and shows their interviews: the type, the "
+        "interviewer, the current booking, and the free times an unbooked interview can go "
+        "into. When several students match it lists them so the person can choose. Use it "
+        "before booking, moving or cancelling an interview.",
+    ),
+    "enrolhq_book_interview": ToolText(
+        "Book interview",
+        "Books one student's interview into a free time, as a staff member would. A "
+        "student with no interview of that type is given one first. A student who is "
+        "already booked is moved: EnrolHQ cancels the current booking and makes a new one. "
+        "The booking itself emails nobody, but giving a student an interview and cancelling "
+        "a booking each start any automation the school has switched on for that event, "
+        "and the preview lists them. One student per call. Returns a preview and saves only "
+        "when apply is true.",
+    ),
+    "enrolhq_cancel_interview_booking": ToolText(
+        "Cancel interview booking",
+        "Cancels one student's booked interview and frees the time. The student keeps the "
+        "interview and can be booked again. The cancellation counts as cancelled by staff "
+        "and starts any automation the school has switched on for that event; the preview "
+        "lists them. Returns a preview and saves only when apply is true.",
     ),
 }
 

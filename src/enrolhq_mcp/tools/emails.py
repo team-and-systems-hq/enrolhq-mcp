@@ -4,20 +4,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..api import App
-from ..changes import change, diff, finish
+from ..changes import change, created, diff, finish
 from .names import GroupStep, Names, group_note, recipient_code, recipient_label, same
 from .read import template_view
 from .settings import APPLY
-
-EMPTY = (None, [], "")
-
-
-def created(view: dict[str, Any]) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
-    for key, value in view.items():
-        if value not in EMPTY:
-            rows += change(key, None, value)
-    return rows
 
 
 def save_email_template(

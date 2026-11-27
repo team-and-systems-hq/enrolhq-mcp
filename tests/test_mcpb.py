@@ -67,7 +67,11 @@ def test_the_extension_holds_the_server_and_what_it_needs(
     }
     assert wheel == SDK_REF.encode()
     assert "build-system" not in project
-    assert project["project"]["dependencies"] == ["mcp>=2,<3", "enrolhq"]
+    assert project["project"]["dependencies"] == [
+        "mcp>=2,<3",
+        "enrolhq",
+        "tzdata; sys_platform == 'win32'",
+    ]
     assert project["tool"]["uv"]["sources"] == {"enrolhq": {"path": f"vendor/{WHEEL}"}}
     assert project["tool"]["uv"]["constraint-dependencies"] == [
         "mcp==2.3.0",

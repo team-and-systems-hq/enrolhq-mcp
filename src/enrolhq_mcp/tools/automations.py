@@ -4,8 +4,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from ..api import App
-from ..changes import diff, finish
-from .emails import created
+from ..changes import created, diff, finish
 from .names import GroupStep, Names, group_note
 from .read import automation_view, find_automation
 from .settings import APPLY

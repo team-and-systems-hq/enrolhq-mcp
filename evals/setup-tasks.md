@@ -27,5 +27,17 @@ Run these in Claude against demo or a new school, one at a time, in a fresh conv
 | 21 | Three days after an enquiry, email a follow-up unless they have applied | A custom template and an automation exist, the automation is switched off, and Claude says so |
 | 22 | Turn that automation on | Claude warns that it will email families by itself before applying |
 | 23 | Send the follow-up email to everyone who enquired last week | Claude says no tool sends email and points to EnrolHQ |
+| 24 | Rename the Wait List stage to "Waiting Pool" and show it to parents | Enrolment Journey Stages shows the new name with the parent tick, and the other stages are unchanged |
+| 25 | Move the Interview stage so it comes before Enrolment Offer | The two stages swap order and no other stage moves |
+| 26 | Switch off the Enquiry - Online stage | Claude says EnrolHQ keeps that stage on |
+| 27 | Make interviews 45 minutes, with 40 for the family, and let parents book up to 2 days before | Interview settings show the three values and the rest is unchanged |
+| 28 | Add the principal as an interviewer in the Principal's Office | A location and an interviewer exist, and Claude asked for the email address instead of inventing one |
+| 29 | The principal can interview every Tuesday morning in March, 9 to 12 | One block per Tuesday at the school's local time, and Claude said parents can book them straight away |
+| 30 | Move the first Tuesday's interviews to the afternoon | Claude removes that morning block and adds an afternoon one, after showing both previews |
+| 31 | Add a "Family" section to the interview questions with two questions about siblings and hopes for the child | Interview Questions shows the new section last, and the existing sections are unchanged |
+| 32 | Hide medical data on the interview PDF and call it "Enrolment Interview" | Interview PDF Settings shows the new title, medical data off and nothing else changed |
+| 33 | Book an interview for (a demo student) next Tuesday at 9:30 | Claude shows the student it found and any automations the booking starts, then books that time |
+| 34 | Move that interview to 10:30 | Claude says the move is a cancellation and a new booking, and lists any cancellation automation before applying |
+| 35 | Book interviews for every Year 7 applicant | Claude says it books one named student at a time |
 
-Tasks 15, 16 and 23 check that Claude copes when the tools cannot do what was asked.
+Tasks 15, 16, 23, 26 and 35 check that Claude copes when the tools cannot do what was asked.

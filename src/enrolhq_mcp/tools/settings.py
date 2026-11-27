@@ -9,18 +9,13 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from ..api import App, choices, find_campus, grade_label, is_scalar, pick
-from ..changes import change, diff, finish
+from ..changes import APPLY, change, diff, finish
 from .read import FORMS, entry_years
 
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 THEMES = ("dark", "light")
 INPUT_TYPES = ("INPUT", "TEXTAREA", "SELECT", "MULTISELECT", "CHECKBOX", "RADIO")
 Scalar = str | int | float | bool | None
-
-APPLY = Annotated[
-    bool,
-    Field(description="False returns a preview and saves nothing. True saves the change."),
-]
 
 
 class YearLevelChange(BaseModel):

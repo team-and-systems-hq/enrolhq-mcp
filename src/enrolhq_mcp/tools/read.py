@@ -4,7 +4,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..api import App, choices, custom_form, find_campus, grade_label, is_scalar
+from .interviews import interview_availability, interview_settings, interviewers, locations
+from .journey import journey_stages
 from .names import Names, recipient_label, same
+from .review_sheet import interview_pdf, interview_questions
 
 Area = Literal[
     "school_details",
@@ -24,6 +27,13 @@ Area = Literal[
     "automations",
     "automation",
     "automation_events",
+    "journey_stages",
+    "interview_settings",
+    "interviewers",
+    "interview_availability",
+    "locations",
+    "interview_questions",
+    "interview_pdf",
 ]
 
 FORMS = ("eoi", "enr", "enq", "evt")
@@ -575,6 +585,13 @@ def get_setup(
         "automations": lambda: automations(app),
         "automation": lambda: automation(app, name),
         "automation_events": lambda: automation_events(app),
+        "journey_stages": lambda: journey_stages(app),
+        "interview_settings": lambda: interview_settings(app),
+        "interviewers": lambda: interviewers(app),
+        "interview_availability": lambda: interview_availability(app, name, full),
+        "locations": lambda: locations(app),
+        "interview_questions": lambda: interview_questions(app),
+        "interview_pdf": lambda: interview_pdf(app),
     }
     return {"school": app.host, "area": area, "settings": readers[area]()}
 
@@ -605,7 +622,10 @@ def register(add: Any, app: App) -> None:
         ] = None,
         full: Annotated[
             bool,
-            Field(description="For the form area: return every element in full, not a summary."),
+            Field(
+                description="For the form area: return every element in full, not a summary. "
+                "For interview_availability: include past dates."
+            ),
         ] = False,
         event: Annotated[
             str | None,
@@ -613,7 +633,10 @@ def register(add: Any, app: App) -> None:
         ] = None,
         name: Annotated[
             str | None,
-            Field(description="For email_template and automation: its name."),
+            Field(
+                description="For email_template and automation: its name. "
+                "For interview_availability: one interviewer's name."
+            ),
         ] = None,
     ) -> dict[str, Any]:
         return get_setup(app, area, campus, section, block, form, full, event, name)
